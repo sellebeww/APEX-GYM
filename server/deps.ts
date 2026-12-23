@@ -24,7 +24,7 @@ export function createLimiters(): Deps['limiters'] {
 
 export function createGateway(config: AppConfig): PaymentGateway {
   return config.paymentProvider === 'midtrans'
-    ? midtransGateway({ serverKey: config.midtrans.serverKey, isProduction: config.midtrans.isProduction })
+    ? midtransGateway(config.midtrans)
     : simulatorGateway();
 }
 

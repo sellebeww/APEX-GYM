@@ -25,6 +25,10 @@ if (userCount === 0 && config.demoMode && !config.isProduction) {
 if (!process.env.QR_SIGNING_SECRET) console.warn('[config] QR_SIGNING_SECRET kosong: memakai secret sementara (QR lama tidak berlaku setelah restart).');
 if (config.paymentProvider === 'simulator') console.warn('[config] PAYMENT_PROVIDER=simulator: tidak ada uang sungguhan yang diproses.');
 
+if (config.paymentProvider === 'midtrans' && !process.env.MIDTRANS_SIGNATURE_SECRET_KEY) {
+  console.warn('[config] MIDTRANS_SIGNATURE_SECRET_KEY kosong: webhook diverifikasi dengan server key. Akun atau server key baru (sejak 28 Okt 2026) akan ditolak 401.');
+}
+
 const deps = createDeps(config, db);
 const app = createApp(deps);
 

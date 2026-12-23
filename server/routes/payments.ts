@@ -49,6 +49,8 @@ export const paymentRoutes = new Hono<AppEnv>()
     }
     const notification = deps.gateway.parseWebhook(raw); // throws 401 on a bad signature
     const res = await handleGatewayNotification(deps, notification);
+    // Status API unreachable or not settled yet: 503 makes Midtrans deliver the same event again
+    if (res.result === 'unconfirmed') return c.json({ ok: false, ...res }, 503);
     // 200 tells Midtrans to stop retrying; mismatches are recorded in the audit log for follow-up
     return c.json({ ok: true, ...res });
   });

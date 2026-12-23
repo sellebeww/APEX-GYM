@@ -1,15 +1,20 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { loadConfig } from '../../server/config.ts';
 import { midtransGateway, midtransSignature } from '../../server/payments/midtrans.ts';
 import { setup, type TestEnv } from './helpers.ts';
 
 const SERVER_KEY = 'SB-Mid-server-TESTKEY';
+/** Since 28 Oct 2026 Midtrans signs with its own secret, which differs from the API server key. */
+const SIGNATURE_KEY = 'signature-secret-TESTKEY';
 
 /** Fake Midtrans HTTP API: Snap returns a redirect URL; Status API answers from `statusByOrder`. */
 function fakeMidtrans() {
   const statusByOrder = new Map<string, { transaction_status: string; gross_amount: string; status_code: string }>();
+  const outage = { on: false };
   const fetchImpl = (async (url: string | URL) => {
     const u = String(url);
+    if (outage.on) throw new TypeError('fetch failed');
     if (u.endsWith('/snap/v1/transactions')) {
       return new Response(JSON.stringify({ token: 'snap-token', redirect_url: 'https://app.sandbox.midtrans.com/snap/v4/redirection/x' }), { status: 201 });
     }
@@ -20,7 +25,7 @@ function fakeMidtrans() {
     }
     return new Response('not found', { status: 404 });
   }) as typeof fetch;
-  return { gateway: midtransGateway({ serverKey: SERVER_KEY, isProduction: false, fetchImpl }), statusByOrder };
+  return { gateway: midtransGateway({ serverKey: SERVER_KEY, signatureKey: SIGNATURE_KEY, isProduction: false, fetchImpl }), statusByOrder, outage };
 }
 
 function notification(orderId: string, gross: string, status: string, statusCode = '200') {
@@ -31,7 +36,7 @@ function notification(orderId: string, gross: string, status: string, statusCode
     transaction_status: status,
     transaction_id: 'trx-1',
     fraud_status: 'accept',
-    signature_key: midtransSignature({ order_id: orderId, status_code: statusCode, gross_amount: gross }, SERVER_KEY),
+    signature_key: midtransSignature({ order_id: orderId, status_code: statusCode, gross_amount: gross }, SIGNATURE_KEY),
   };
 }
 
@@ -129,6 +134,14 @@ describe('orders (simulator)', () => {
   });
 });
 
+describe('Midtrans signature key configuration', () => {
+  const base = { PAYMENT_PROVIDER: 'midtrans', MIDTRANS_SERVER_KEY: 'server' };
+  it('uses the Signature Secret Key, falling back to the server key for older accounts', () => {
+    expect(loadConfig({ ...base, MIDTRANS_SIGNATURE_SECRET_KEY: 'sig' }).midtrans.signatureKey).toBe('sig');
+    expect(loadConfig(base).midtrans.signatureKey).toBe('server');
+  });
+});
+
 describe('Midtrans webhook', () => {
   let t: TestEnv;
   let fake: ReturnType<typeof fakeMidtrans>;
@@ -155,6 +168,49 @@ describe('Midtrans webhook', () => {
     expect(paymentOf(t, paymentId).status).toBe('PENDING');
   });
 
+  it('rejects every kind of bad signature without recording or granting anything', async () => {
+    fake.statusByOrder.set(orderId, { transaction_status: 'settlement', gross_amount: '380000.00', status_code: '200' });
+    const good = notification(orderId, '380000.00', 'settlement');
+    const signedWith = (key: string) => midtransSignature({ order_id: orderId, status_code: '200', gross_amount: '380000.00' }, key);
+    const bad: Record<string, unknown> = {
+      'signature missing': { ...good, signature_key: undefined },
+      'signature empty': { ...good, signature_key: '' },
+      'signature not a string': { ...good, signature_key: 12345 },
+      'signature is an object': { ...good, signature_key: { length: 128 } },
+      'signed with another key': { ...good, signature_key: signedWith('SB-Mid-server-OTHER') },
+      'signed with the API server key': { ...good, signature_key: signedWith(SERVER_KEY) },
+      'amount changed after signing': { ...good, gross_amount: '1.00' },
+      'status code changed after signing': { ...good, status_code: '201' },
+      'order id changed after signing': { ...good, order_id: `${orderId}x` },
+    };
+    for (const [name, body] of Object.entries(bad)) expect((await hook(body)).status, `${name}`).toBe(401);
+    for (const body of [null, [], 'text', {}, { ...good, order_id: { a: 1 } }]) expect((await hook(body)).status, `${JSON.stringify(body)}`).toBe(400);
+    expect(paymentOf(t, paymentId).status).toBe('PENDING');
+    expect(t.db.prepare('SELECT COUNT(*) AS n FROM payment_events').get()).toEqual({ n: 0 });
+    // The untouched notification still works afterwards
+    expect((await hook(good)).json.result).toBe('settled');
+  });
+
+  it('settles on redelivery when the Status API was down the first time', async () => {
+    fake.statusByOrder.set(orderId, { transaction_status: 'settlement', gross_amount: '380000.00', status_code: '200' });
+    const n = notification(orderId, '380000.00', 'settlement');
+    fake.outage.on = true;
+    expect((await hook(n)).status).toBe(503); // non-2xx makes Midtrans retry
+    expect(paymentOf(t, paymentId).status).toBe('PENDING');
+    fake.outage.on = false;
+    expect((await hook(n)).json.result).toBe('settled');
+    expect(paymentOf(t, paymentId).status).toBe('SUCCESS');
+  });
+
+  it('simultaneous deliveries of one event grant the membership once', async () => {
+    fake.statusByOrder.set(orderId, { transaction_status: 'settlement', gross_amount: '380000.00', status_code: '200' });
+    const n = notification(orderId, '380000.00', 'settlement');
+    const all = await Promise.all(Array.from({ length: 5 }, () => hook(n)));
+    expect(all.every(r => r.status === 200)).toBe(true);
+    expect(profileOf(t, 'member-siti').end_date).toBe('2026-11-12');
+    expect(t.db.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'PAYMENT_SETTLED'").get()).toEqual({ n: 1 });
+  });
+
   it('settles a genuine notification once the Status API agrees', async () => {
     fake.statusByOrder.set(orderId, { transaction_status: 'settlement', gross_amount: '380000.00', status_code: '200' });
     const res = await hook(notification(orderId, '380000.00', 'settlement'));
@@ -168,7 +224,9 @@ describe('Midtrans webhook', () => {
 
   it('does not settle when the Status API does not confirm payment', async () => {
     fake.statusByOrder.set(orderId, { transaction_status: 'pending', gross_amount: '380000.00', status_code: '201' });
-    expect((await hook(notification(orderId, '380000.00', 'settlement'))).json.result).toBe('unconfirmed');
+    const res = await hook(notification(orderId, '380000.00', 'settlement'));
+    expect(res.status).toBe(503);
+    expect(res.json.result).toBe('unconfirmed');
     expect(paymentOf(t, paymentId).status).toBe('PENDING');
   });
 

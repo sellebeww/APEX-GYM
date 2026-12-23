@@ -217,20 +217,27 @@ export function refundPayment(db: DB, paymentId: string, by: AuditActor, reason:
 /**
  * Handles a verified gateway notification. The amount must match what we charged, each event is
  * processed once (event_key), and before settling we re-query the provider for its own status.
+ * The event is recorded only after it was handled, so a redelivery after a crash or an unconfirmed
+ * attempt is processed; concurrent deliveries are safe because settle/close/refund are idempotent.
  */
 export async function handleGatewayNotification(deps: Deps, n: GatewayNotification): Promise<{ result: string }> {
   const { db } = deps;
-  const now = deps.now();
+  if (db.prepare('SELECT 1 FROM payment_events WHERE event_key = ?').get(n.eventKey)) return { result: 'duplicate' };
   const p = db.prepare('SELECT * FROM payments WHERE provider_order_id = ?').get(n.orderId) as PaymentRow | undefined;
+  const result = await applyNotification(deps, n, p);
+  if (result === 'unconfirmed') return { result };
+  db.prepare('INSERT INTO payment_events (id, payment_id, provider, event_key, status, payload, received_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_key) DO NOTHING')
+    .run(newId('pev'), p?.id ?? null, deps.gateway.name, n.eventKey, n.status, JSON.stringify(n.raw).slice(0, 20_000), deps.now().toISOString());
+  return { result };
+}
 
-  const fresh = db
-    .prepare('INSERT INTO payment_events (id, payment_id, provider, event_key, status, payload, received_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(event_key) DO NOTHING')
-    .run(newId('pev'), p?.id ?? null, deps.gateway.name, n.eventKey, n.status, JSON.stringify(n.raw).slice(0, 20_000), now.toISOString());
-  if (!fresh.changes) return { result: 'duplicate' };
-  if (!p) return { result: 'unknown-order' };
+async function applyNotification(deps: Deps, n: GatewayNotification, p: PaymentRow | undefined): Promise<string> {
+  const { db } = deps;
+  const now = deps.now();
+  if (!p) return 'unknown-order';
   if (n.grossAmount !== p.amount) {
     audit(db, SYSTEM_ACTOR, 'PAYMENT_AMOUNT_MISMATCH', `${p.invoice_number}: gateway melaporkan ${n.grossAmount}, tagihan ${p.amount}. Tidak diproses.`, null, now);
-    return { result: 'amount-mismatch' };
+    return 'amount-mismatch';
   }
 
   let status = n.status;
@@ -238,7 +245,7 @@ export async function handleGatewayNotification(deps: Deps, n: GatewayNotificati
     const confirmed = await deps.gateway.fetchStatus(n.orderId);
     if (!confirmed || confirmed.status !== 'SUCCESS' || confirmed.grossAmount !== p.amount) {
       audit(db, SYSTEM_ACTOR, 'PAYMENT_UNCONFIRMED', `${p.invoice_number}: notifikasi lunas tidak terkonfirmasi oleh Status API.`, null, now);
-      return { result: 'unconfirmed' };
+      return 'unconfirmed';
     }
     status = confirmed.status;
   }
@@ -246,16 +253,16 @@ export async function handleGatewayNotification(deps: Deps, n: GatewayNotificati
   switch (status) {
     case 'SUCCESS':
       settlePayment(db, p.id, SYSTEM_ACTOR, now);
-      return { result: 'settled' };
+      return 'settled';
     case 'FAILED':
     case 'EXPIRED':
       closePayment(db, p.id, status, SYSTEM_ACTOR, now, status === 'FAILED' ? 'Dibatalkan/ditolak oleh payment gateway' : 'Batas waktu pembayaran habis');
-      return { result: status.toLowerCase() };
+      return status.toLowerCase();
     case 'REFUNDED':
       if (p.status === 'SUCCESS') refundPayment(db, p.id, SYSTEM_ACTOR, 'Refund dari payment gateway', now);
-      return { result: 'refunded' };
+      return 'refunded';
     default:
-      return { result: 'ignored' };
+      return 'ignored';
   }
 }
 

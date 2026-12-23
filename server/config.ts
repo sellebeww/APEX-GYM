@@ -22,7 +22,8 @@ export interface AppConfig {
   /** Development-only conveniences: one-click demo accounts and payment simulator controls */
   demoMode: boolean;
   paymentProvider: PaymentProviderName;
-  midtrans: { serverKey: string; isProduction: boolean };
+  /** signatureKey verifies webhooks; Midtrans split it from the API server key on 28 Oct 2026 */
+  midtrans: { serverKey: string; signatureKey: string; isProduction: boolean };
   sessionTtlHours: number;
   serveStatic: boolean;
   staticDir: string;
@@ -91,7 +92,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     sessionSecret: demoMode && (env.SESSION_SECRET ?? '').length >= 32 ? env.SESSION_SECRET! : null,
     demoMode,
     paymentProvider,
-    midtrans: { serverKey: midtransServerKey, isProduction: bool(env.MIDTRANS_IS_PRODUCTION, false) },
+    midtrans: { serverKey: midtransServerKey, signatureKey: env.MIDTRANS_SIGNATURE_SECRET_KEY || midtransServerKey, isProduction: bool(env.MIDTRANS_IS_PRODUCTION, false) },
     sessionTtlHours: Number(env.SESSION_TTL_HOURS) || 24 * 7,
     serveStatic: bool(env.SERVE_STATIC, isProduction),
     staticDir: env.STATIC_DIR || path.join(root, 'dist'),

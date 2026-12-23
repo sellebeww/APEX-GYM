@@ -4,8 +4,8 @@ import type { GatewayNotification, GatewayStatus, PaymentGateway } from './types
 
 /**
  * Midtrans Snap integration (https://docs.midtrans.com).
- * NOTE: written against the public API documentation; it has not been exercised against a live
- * sandbox account from this repository. Run the sandbox checklist in the README before going live.
+ * NOTE: written against the public API documentation. To exercise it against a real sandbox account,
+ * run scripts/midtrans-sandbox.ts (see docs/MIDTRANS-SANDBOX.md) before going live.
  */
 interface MidtransNotification {
   order_id?: string;
@@ -39,10 +39,12 @@ export function mapMidtransStatus(transactionStatus: string | undefined, fraudSt
   }
 }
 
-/** signature_key = SHA512(order_id + status_code + gross_amount + ServerKey) */
-export function midtransSignature(n: { order_id: string; status_code: string; gross_amount: string }, serverKey: string) {
-  return sha512Hex(`${n.order_id}${n.status_code}${n.gross_amount}${serverKey}`);
+/** signature_key = SHA512(order_id + status_code + gross_amount + SignatureSecretKey) */
+export function midtransSignature(n: { order_id: string; status_code: string; gross_amount: string }, signatureKey: string) {
+  return sha512Hex(`${n.order_id}${n.status_code}${n.gross_amount}${signatureKey}`);
 }
+
+const filled = (v: unknown): v is string => typeof v === 'string' && v !== '';
 
 function parseGross(gross: string): number {
   // Midtrans sends "150000.00"; IDR amounts are whole rupiah
@@ -51,28 +53,30 @@ function parseGross(gross: string): number {
   return n;
 }
 
-export function midtransGateway(opts: { serverKey: string; isProduction: boolean; fetchImpl?: typeof fetch }): PaymentGateway {
+export function midtransGateway(opts: { serverKey: string; signatureKey: string; isProduction: boolean; fetchImpl?: typeof fetch }): PaymentGateway {
   const snapBase = opts.isProduction ? 'https://app.midtrans.com' : 'https://app.sandbox.midtrans.com';
   const apiBase = opts.isProduction ? 'https://api.midtrans.com' : 'https://api.sandbox.midtrans.com';
   const doFetch = opts.fetchImpl ?? fetch;
   const auth = `Basic ${Buffer.from(`${opts.serverKey}:`).toString('base64')}`;
 
   const normalise = (n: MidtransNotification, verifySignature: boolean): GatewayNotification => {
-    if (!n.order_id || !n.status_code || !n.gross_amount || !n.transaction_status) {
+    // The body is untrusted JSON: anything but a non-empty string would crash hashing or the DB binding
+    const { order_id, status_code, gross_amount, transaction_status } = n;
+    if (!filled(order_id) || !filled(status_code) || !filled(gross_amount) || !filled(transaction_status)) {
       throw new HttpError(400, 'Notifikasi pembayaran tidak lengkap.', 'BAD_WEBHOOK');
     }
     if (verifySignature) {
-      const expected = midtransSignature({ order_id: n.order_id, status_code: n.status_code, gross_amount: n.gross_amount }, opts.serverKey);
-      if (!n.signature_key || !safeEqualString(expected, n.signature_key)) {
+      const expected = midtransSignature({ order_id, status_code, gross_amount }, opts.signatureKey);
+      if (typeof n.signature_key !== 'string' || !safeEqualString(expected, n.signature_key)) {
         throw new HttpError(401, 'Signature notifikasi tidak valid.', 'BAD_SIGNATURE');
       }
     }
-    const status = mapMidtransStatus(n.transaction_status, n.fraud_status);
+    const status = mapMidtransStatus(transaction_status, n.fraud_status);
     return {
-      orderId: n.order_id,
+      orderId: order_id,
       status,
-      grossAmount: parseGross(n.gross_amount),
-      eventKey: `midtrans:${n.order_id}:${n.transaction_id ?? '-'}:${n.transaction_status}:${n.fraud_status ?? '-'}`,
+      grossAmount: parseGross(gross_amount),
+      eventKey: `midtrans:${order_id}:${n.transaction_id ?? '-'}:${transaction_status}:${n.fraud_status ?? '-'}`,
       providerRef: n.transaction_id,
       raw: n,
     };
@@ -109,8 +113,11 @@ export function midtransGateway(opts: { serverKey: string; isProduction: boolean
       const res = await doFetch(`${apiBase}/v2/${encodeURIComponent(orderId)}/status`, {
         headers: { Authorization: auth, Accept: 'application/json' },
         signal: AbortSignal.timeout(15_000),
+      }).catch(err => {
+        console.error('[midtrans] Status API tidak dapat dihubungi', err);
+        return null;
       });
-      if (!res.ok) return null;
+      if (!res?.ok) return null;
       const data = (await res.json()) as MidtransNotification;
       if (!data.transaction_status) return null;
       // Response came straight from Midtrans over TLS with our server key: no signature needed
