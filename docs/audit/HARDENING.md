@@ -7,7 +7,9 @@
 | Webhook Midtrans | Tanda tangan dihitung dengan server key. Sejak 28 Oktober 2026 Midtrans memakai Signature Secret Key terpisah, sehingga webhook sah dari akun baru ditolak 401 | `MIDTRANS_SIGNATURE_SECRET_KEY`, dengan server key sebagai cadangan untuk akun lama | `payments.test.ts` |
 | Webhook Midtrans | Event dicatat sebelum dikonfirmasi. Bila Status API gagal sesaat, pengiriman ulang dianggap duplikat dan pembayaran sah tidak pernah aktif | Event dicatat setelah diproses; hasil belum terkonfirmasi dibalas 503 agar Midtrans mengirim ulang | `payments.test.ts` |
 | Webhook Midtrans | `signature_key` bukan string menyebabkan error 500 | Tipe field diperiksa: 400 atau 401 | `payments.test.ts` |
-| Rate limit login | Dengan `TRUST_PROXY=true`, entri pertama `X-Forwarded-For` dipakai. Nilai itu bisa dipalsukan bila proxy menambahkan (bukan menimpa) header | Entri terakhir dipakai, yaitu yang ditulis proxy sendiri. Berlaku untuk tepat satu proxy | `auth.test.ts` |
+| Rate limit login | Dengan `TRUST_PROXY=true`, entri pertama `X-Forwarded-For` dipakai. Nilai itu bisa dipalsukan bila proxy menambahkan (bukan menimpa) header | Entri dihitung dari kanan sesuai jumlah proxy tepercaya (`TRUST_PROXY=true` satu, `2` untuk CDN + proxy) | `auth.test.ts` |
+| Bayar setelah dibatalkan | Pesanan `FAILED`/`EXPIRED` yang tetap dibayar di halaman Midtrans tidak pernah aktif, padahal uangnya masuk | Bila Status API mengonfirmasi lunas, paket diaktifkan sekali dan dicatat di audit log. Pesanan yang sudah di-refund tidak bisa aktif lagi | `payments.test.ts` |
+| Paket di produksi | Paket hanya dibuat oleh data demo, jadi database produksi baru tidak bisa berjualan | Katalog kosong diisi paket standar saat start; katalog yang sudah ada tidak disentuh | `seed.test.ts` |
 | Password sementara | Kewajiban ganti password hanya ditampilkan UI; API tetap terbuka | Server membalas 403 `PASSWORD_CHANGE_REQUIRED` sampai password diganti | `auth.test.ts` |
 
 ## Yang ditinjau dan sudah memadai
@@ -30,6 +32,5 @@ Pembaruan tanpa `--force`, jadi tetap dalam rentang versi `package.json`: `vite`
 
 ## Risiko yang masih terbuka
 
-- **Bayar setelah dibatalkan**: member dapat membatalkan pesanan di aplikasi tetapi tetap membayar di halaman Midtrans yang masih terbuka. Uangnya masuk, namun pesanan tetap `FAILED` dan membership tidak aktif. Perlu rekonsiliasi manual lewat dashboard Midtrans.
-- **Paket di produksi**: paket membership dan PT hanya dibuat oleh data demo. Database produksi baru tidak punya paket yang bisa dijual, dan belum ada layar admin untuk membuatnya.
+- **Harga paket**: belum ada layar admin; perubahan lewat SQL (lihat README).
 - Rate limiter disimpan di memori: hanya efektif untuk satu instance dan kembali nol saat restart.

@@ -50,7 +50,7 @@ Batasnya: isi webhook pada langkah 4 diambil dari Status API Midtrans (field dan
 Midtrans tidak dapat mengirim ke `localhost`, jadi server harus punya URL HTTPS publik (staging, atau tunnel seperti ngrok).
 
 1. Di `.env`, isi juga `PAYMENT_PROVIDER=midtrans`, `DATABASE_PATH=./data/sandbox.db`, dan `SEED_PASSWORD` dengan password kuat pilihan Anda.
-2. Buat database uji: jalankan `DEMO_MODE=true node --env-file=.env server/index.ts` sekali, lalu hentikan (Ctrl+C). Paket membership hanya dibuat oleh data demo, jadi langkah ini wajib.
+2. Buat database uji: jalankan `DEMO_MODE=true node --env-file=.env server/index.ts` sekali, lalu hentikan (Ctrl+C). Langkah ini membuat akun uji `siti@gym.test`.
 3. Jalankan ulang dengan `DEMO_MODE=false node --env-file=.env server/index.ts`. **Jangan membuka tunnel dengan mode demo aktif**: siapa pun yang punya URL bisa masuk sebagai admin. Jalankan frontend dengan `npm run dev` dan masuk sebagai `siti@gym.test` memakai `SEED_PASSWORD`.
 4. Arahkan tunnel ke port 8787, lalu isi **Payment Notification URL** di dashboard sandbox dengan `https://<host-publik>/api/payments/webhooks/midtrans`.
 5. Buat pesanan dari halaman membership, bayar di simulator, dan pastikan statusnya berubah menjadi lunas tanpa menekan tombol periksa status.

@@ -96,7 +96,7 @@ Salin `.env.example`, isi di server (jangan commit). Di production server menola
 | `MIDTRANS_SERVER_KEY` | dari dashboard Midtrans (Settings → Access Keys); `MIDTRANS_IS_PRODUCTION=true` untuk produksi |
 | `MIDTRANS_SIGNATURE_SECRET_KEY` | Signature Secret Key dari halaman yang sama, untuk memverifikasi webhook. Sejak 28 Oktober 2026 nilainya terpisah dari server key; bila kosong dipakai server key (hanya benar untuk akun lama) |
 | `DATABASE_PATH`, `UPLOAD_DIR` | arahkan ke disk persisten |
-| `TRUST_PROXY=true` | hanya jika di belakang tepat satu reverse proxy yang mengisi atau menambahkan `X-Forwarded-For` (entri terakhir dipakai untuk rate limit) |
+| `TRUST_PROXY` | jumlah proxy tepercaya di depan server yang menambahkan `X-Forwarded-For`: `false` atau `0` tanpa proxy, `true` atau `1` satu reverse proxy, `2` CDN + reverse proxy. Angka yang terlalu besar membuat IP bisa dipalsukan |
 
 Langkah:
 
@@ -105,8 +105,11 @@ Langkah:
    `ADMIN_NAME="Nama" ADMIN_EMAIL=owner@domain.com ADMIN_PHONE=0812xxxxxxxx ADMIN_PASSWORD='...' NODE_ENV=production npm run admin:create`
    (perintah ini juga membutuhkan `QR_SIGNING_SECRET`, `PUBLIC_URL`, dan `MIDTRANS_SERVER_KEY` karena memakai validasi konfigurasi yang sama).
 3. `npm start` (server API + file statis `dist/` pada port `PORT`, default 8787). Pasang reverse proxy HTTPS di depannya (Caddy/nginx) dan teruskan `X-Forwarded-For`.
-4. Di Midtrans, set **Payment Notification URL** ke `https://<domain>/api/payments/webhooks/midtrans`.
-5. Jalankan **satu instance saja**: SQLite dan rate limiter berada di memori/berkas lokal proses.
+4. Periksa paket yang dijual. Pada start pertama, database kosong diisi paket dan harga standar dari `server/db/seed-data.ts`. Ubah harga **sebelum** membuka penjualan, misalnya:
+   `sqlite3 data/apex.db "UPDATE membership_plans SET price = 400000, period_label = 'per bulan' WHERE id = 'plan-1m'"`
+   (`is_active = 0` menyembunyikan paket; paket PT ada di tabel `pt_packages`).
+5. Di Midtrans, set **Payment Notification URL** ke `https://<domain>/api/payments/webhooks/midtrans`.
+6. Jalankan **satu instance saja**: SQLite dan rate limiter berada di memori/berkas lokal proses.
 
 Backup/restore: salin DB dengan `sqlite3 data/apex.db ".backup 'backup.db'"` (aman saat server berjalan) beserta folder `UPLOAD_DIR`. Restore: hentikan server, ganti file, start. Pasang cron untuk backup harian dan simpan di luar server. Log ditulis ke stdout/stderr; simpan lewat process manager (systemd/pm2/Docker) dan pantau `GET /api/health`.
 
@@ -123,8 +126,9 @@ Checklist deployment: typecheck/lint/test/E2E hijau → env production terisi �
 ## Batasan dan yang belum terbukti
 
 - **Pembayaran Midtrans belum terbukti** terhadap sandbox sungguhan, termasuk pengiriman webhook lewat internet.
-- **Database produksi baru tidak punya paket membership atau PT.** Paket hanya dibuat oleh data demo dan belum ada layar admin untuk mengelolanya, jadi perlu diisi langsung ke database.
-- Pesanan yang dibatalkan di aplikasi masih bisa dibayar di halaman Midtrans yang terbuka. Pembayaran seperti itu tidak mengaktifkan membership dan perlu ditangani manual.
+- **Belum ada layar admin untuk paket dan harga.** Database kosong otomatis diisi paket standar saat server start (lihat langkah 4 di atas); perubahan harga dilakukan lewat SQL.
+- Pesanan yang dibatalkan di aplikasi masih bisa dibayar di halaman Midtrans yang terbuka. Setelah Midtrans mengonfirmasi uangnya masuk, paket tetap diaktifkan dan dicatat di audit log. Bila member tidak menginginkannya, lakukan refund.
+- **Nomor WhatsApp gym belum diisi.** Isi `whatsappIntl` dan `whatsappDisplay` di `src/config/gym.ts` dengan nomor resmi; selama kosong, tautan WhatsApp dan formulir kontak disembunyikan.
 - Safari/iOS **belum diuji di perangkat**. Scanner memakai `BarcodeDetector` bila ada, jika tidak memakai `jsqr` (decode diuji unit, bukan dengan kamera nyata); kamera butuh HTTPS. Input manual/barcode reader selalu tersedia dan divalidasi server.
 - Tes E2E hanya di Chromium (desktop dan emulasi Pixel 7). Firefox/WebKit belum dijalankan.
 - Cakupan E2E UI: login/registrasi, hak akses, scanner admin, kelas, ekspor keuangan, manajemen member, dan rute portal terpilih (axe WCAG A/AA, overflow, console). Alur UI member (booking PT, meal planner, workout tracker, upload foto) diuji di tingkat API/server, belum lewat klik UI.
