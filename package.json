@@ -20,6 +20,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
+    "test:midtrans": "node --env-file-if-exists=.env scripts/midtrans-sandbox.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {
