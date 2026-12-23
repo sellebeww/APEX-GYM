@@ -118,6 +118,7 @@ export const toPlan = (r: Row): MembershipPlan => ({
   periodLabel: r.period_label,
   features: json(r.features, []),
   isPopular: bool(r.is_popular),
+  isActive: bool(r.is_active),
 });
 
 export const toPtPackage = (r: Row): PtPackage => ({
@@ -128,6 +129,7 @@ export const toPtPackage = (r: Row): PtPackage => ({
   pricePerSession: Math.round(r.price / r.session_count),
   description: r.description,
   isPopular: bool(r.is_popular),
+  isActive: bool(r.is_active),
 });
 
 export const toPayment = (r: Row): Payment => ({

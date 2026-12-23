@@ -1,14 +1,13 @@
 import { Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { estimateOneRepMax, PROGRESS_PHOTO_MAX_BYTES } from '../../shared/rules.ts';
+import { estimateOneRepMax } from '../../shared/rules.ts';
 import { monthKeyOf, toDateKey } from '../../shared/time.ts';
 import { requireRole, type AppEnv } from '../context.ts';
 import { tx } from '../db/index.ts';
 import { audit } from '../lib/audit.ts';
 import { newId } from '../lib/crypto.ts';
-import { badRequest, conflict, HttpError, notFound } from '../lib/errors.ts';
-import { sniffImage, stripJpegMetadata } from '../lib/storage.ts';
+import { badRequest, conflict, notFound } from '../lib/errors.ts';
+import { decodePhoto, photoBodyLimit } from '../lib/storage.ts';
 import { body, dateKey, id, text } from '../lib/validate.ts';
 import { bookPtSession, ratePtSession } from '../services/booking.ts';
 import { issueQrToken } from '../services/checkin.ts';
@@ -181,23 +180,13 @@ export const memberRoutes = new Hono<AppEnv>()
   })
   .post(
     '/photos',
-    bodyLimit({ maxSize: Math.ceil((PROGRESS_PHOTO_MAX_BYTES * 4) / 3) + 64 * 1024, onError: () => { throw new HttpError(413, 'Foto terlalu besar (maksimal 5 MB).'); } }),
+    photoBodyLimit,
     async c => {
       const actor = requireRole(c, 'MEMBER');
       const { db, now, storage, limiters } = c.get('deps');
       limiters.upload.consume(actor.id);
       const input = await body(c, z.object({ dataUrl: z.string().max(8_000_000), notes: text(0, 500), weightKg: z.number().min(0).max(350).optional() }));
-      const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(input.dataUrl);
-      if (!match) throw badRequest('Format foto tidak didukung. Gunakan JPG, PNG, atau WebP.');
-      let data: Buffer = Buffer.from(match[2], 'base64');
-      if (data.length > PROGRESS_PHOTO_MAX_BYTES) throw new HttpError(413, 'Foto terlalu besar (maksimal 5 MB).');
-      const mime = sniffImage(data);
-      if (!mime) throw badRequest('File bukan gambar yang valid.');
-      if (mime === 'image/jpeg') {
-        const stripped = stripJpegMetadata(data);
-        if (!stripped) throw badRequest('File JPEG rusak atau tidak valid.');
-        data = stripped;
-      }
+      const { data, mime } = decodePhoto(input.dataUrl);
       const key = storage.save(data, mime);
       const photoId = newId('pp');
       try {

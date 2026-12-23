@@ -167,3 +167,43 @@ test.describe('admin UI', () => {
     assertClean();
   });
 });
+
+test.describe('admin setup', () => {
+  test('admin manages a coach, equipment and a price through the UI', async ({ page }) => {
+    const assertClean = watchConsole(page);
+    await login(page, 'admin@gym.test');
+    await page.goto('/#/admin/coaches');
+    await page.getByRole('button', { name: 'Tambah coach' }).click();
+    await page.getByLabel('Nama lengkap').fill('Coach Uji');
+    await page.getByLabel('Email untuk login').fill('coach-uji@gym.test');
+    await page.getByLabel('Nomor telepon').fill('081299990009');
+    await page.getByLabel('Tarif per sesi (Rp)').fill('250000');
+    await page.getByRole('button', { name: 'Buat akun coach' }).click();
+    const secret = page.getByRole('dialog', { name: 'Password sementara' });
+    await expect(secret).toBeVisible();
+    await secret.getByRole('button', { name: 'Tutup' }).click();
+    await expect(page.getByRole('heading', { name: 'Coach Uji' })).toBeVisible();
+
+    await page.getByLabel('Ganti foto').setInputFiles('public/apple-touch-icon.png');
+    await expect(page.locator('img[src^="/api/coach-photos/"]')).toBeVisible();
+    await page.getByRole('button', { name: 'Nonaktifkan' }).click();
+    await page.getByRole('button', { name: 'Ya, nonaktifkan' }).click();
+    await page.getByRole('button', { name: 'Aktifkan Coach Uji' }).click();
+    await expect(page.getByText('Coach nonaktif')).toBeHidden();
+
+    await page.goto('/#/admin/equipment');
+    await page.getByRole('button', { name: 'Tambah alat' }).click();
+    await page.getByLabel('Nama alat').fill('Rower Uji');
+    await page.getByLabel('Lokasi').fill('Lantai 1');
+    await page.getByRole('button', { name: 'Simpan alat' }).click();
+    await expect(page.getByRole('cell', { name: /Rower Uji/ }).first()).toBeVisible();
+
+    await page.goto('/#/admin/catalog');
+    await page.getByRole('button', { name: 'Ubah 1 Bulan Starter' }).click();
+    await page.getByLabel('Harga (Rp)').fill('399000');
+    await page.getByRole('button', { name: 'Simpan paket' }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByText(/Rp\s?399\.000/)).toBeVisible();
+    assertClean();
+  });
+});

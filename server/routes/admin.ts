@@ -8,9 +8,11 @@ import { tx } from '../db/index.ts';
 import { audit } from '../lib/audit.ts';
 import { hashPassword, newId, temporaryPassword } from '../lib/crypto.ts';
 import { assertVersion, badRequest, conflict, notFound } from '../lib/errors.ts';
-import { body, dateKey, id, rupiahAmount, text, timeKey, version } from '../lib/validate.ts';
+import { photoBodyLimit } from '../lib/storage.ts';
+import { body, dateKey, email, id, phone, rupiahAmount, text, timeKey, version } from '../lib/validate.ts';
 import { processCheckIn, setOccupancy } from '../services/checkin.ts';
 import { createClass, deleteClass, leaveClass, updateClass, type ClassInput } from '../services/classes.ts';
+import { createCoach, setCoachActive, setCoachPhoto } from '../services/coaches.ts';
 import { extendMembershipDays, requireMember } from '../services/members.ts';
 import { getPayment, refundPayment, settlePayment } from '../services/payments.ts';
 
@@ -27,6 +29,20 @@ const classSchema = z.object({
   description: text(0, 1000),
   version,
 });
+
+const coachFields = z.object({
+  fullName: text(2, 120),
+  title: text(3, 120),
+  specialties: z.array(text(1, 60)).max(10),
+  certifications: z.array(text(1, 80)).max(10),
+  experienceYears: z.number().int().min(0).max(60),
+  bio: text(0, 1000),
+  pricePerSession: z.number().int('tarif harus bilangan bulat rupiah').min(0).max(100_000_000),
+});
+
+const catalogFields = z.object({ name: text(3, 80), price: rupiahAmount, isPopular: z.boolean(), isActive: z.boolean() });
+const planSchema = catalogFields.extend({ durationDays: z.number().int().min(1).max(1100), periodLabel: text(1, 60), features: z.array(text(1, 120)).max(12) });
+const packageSchema = catalogFields.extend({ sessionCount: z.number().int().min(1).max(200), description: text(0, 500) });
 
 export const adminRoutes = new Hono<AppEnv>()
   .use('*', async (c, next) => {
@@ -104,6 +120,103 @@ export const adminRoutes = new Hono<AppEnv>()
     });
     // Shown once to the admin, never stored in plain text or logged
     return c.json({ ok: true, temporaryPassword: temp });
+  })
+  .post('/coaches', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const input = await body(c, coachFields.extend({ email, phone }));
+    return c.json({ ok: true, ...(await createCoach(c.get('deps'), actor, input, c.get('ip'))) }, 201);
+  })
+  .put('/coaches/:id', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const coachId = c.req.param('id');
+    const input = await body(c, coachFields.extend({ version }));
+    tx(db, () => {
+      const cp = db.prepare('SELECT version FROM coach_profiles WHERE user_id = ?').get(coachId) as { version: number } | undefined;
+      if (!cp) throw notFound('Coach tidak ditemukan.');
+      assertVersion(cp.version, input.version);
+      db.prepare(
+        `UPDATE coach_profiles SET full_name = ?, title = ?, specialties = ?, certifications = ?, experience_years = ?, bio = ?, price_per_session = ?, version = version + 1
+         WHERE user_id = ?`
+      ).run(input.fullName, input.title, JSON.stringify(input.specialties), JSON.stringify(input.certifications), input.experienceYears, input.bio, input.pricePerSession, coachId);
+      db.prepare('UPDATE users SET name = ?, updated_at = ? WHERE id = ?').run(input.fullName, now().toISOString(), coachId);
+      audit(db, actor, 'UPDATE_COACH', `Profil ${input.fullName} diperbarui (tarif ${rupiah(input.pricePerSession)}/sesi)`, c.get('ip'), now());
+    });
+    return c.json({ ok: true });
+  })
+  .put('/coaches/:id/active', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { active } = await body(c, z.object({ active: z.boolean() }));
+    setCoachActive(c.get('deps'), actor, c.req.param('id'), active, c.get('ip'));
+    return c.json({ ok: true, message: active ? 'Akun coach diaktifkan kembali.' : 'Akun coach dinonaktifkan.' });
+  })
+  .put('/coaches/:id/photo', photoBodyLimit, async c => {
+    const actor = requireRole(c, 'ADMIN');
+    c.get('deps').limiters.upload.consume(actor.id);
+    const { dataUrl } = await body(c, z.object({ dataUrl: z.string().max(8_000_000) }));
+    setCoachPhoto(c.get('deps'), actor, c.req.param('id'), dataUrl, c.get('ip'));
+    return c.json({ ok: true });
+  })
+  .post('/membership-plans', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const p = await body(c, planSchema);
+    tx(db, () => {
+      if (p.isPopular) db.prepare('UPDATE membership_plans SET is_popular = 0').run();
+      db.prepare(
+        `INSERT INTO membership_plans (id, name, price, duration_days, period_label, features, is_popular, is_active, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM membership_plans))`
+      ).run(newId('plan'), p.name, p.price, p.durationDays, p.periodLabel, JSON.stringify(p.features), p.isPopular ? 1 : 0, p.isActive ? 1 : 0);
+      audit(db, actor, 'ADD_PLAN', `Paket baru ${p.name}: ${rupiah(p.price)}, ${p.durationDays} hari`, c.get('ip'), now());
+    });
+    return c.json({ ok: true }, 201);
+  })
+  .post('/pt-packages', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const p = await body(c, packageSchema);
+    tx(db, () => {
+      if (p.isPopular) db.prepare('UPDATE pt_packages SET is_popular = 0').run();
+      db.prepare(
+        `INSERT INTO pt_packages (id, name, price, session_count, description, is_popular, is_active, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM pt_packages))`
+      ).run(newId('pt'), p.name, p.price, p.sessionCount, p.description, p.isPopular ? 1 : 0, p.isActive ? 1 : 0);
+      audit(db, actor, 'ADD_PLAN', `Paket baru ${p.name}: ${rupiah(p.price)}, ${p.sessionCount} sesi`, c.get('ip'), now());
+    });
+    return c.json({ ok: true }, 201);
+  })
+  /** Price list. Open and past orders keep the price and quantity captured when they were created. */
+  .put('/membership-plans/:id', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const planId = c.req.param('id');
+    const p = await body(c, planSchema);
+    tx(db, () => {
+      const old = db.prepare('SELECT name, price FROM membership_plans WHERE id = ?').get(planId) as { name: string; price: number } | undefined;
+      if (!old) throw notFound('Paket tidak ditemukan.');
+      if (p.isPopular) db.prepare('UPDATE membership_plans SET is_popular = 0').run();
+      db.prepare('UPDATE membership_plans SET name = ?, price = ?, duration_days = ?, period_label = ?, features = ?, is_popular = ?, is_active = ? WHERE id = ?').run(
+        p.name, p.price, p.durationDays, p.periodLabel, JSON.stringify(p.features), p.isPopular ? 1 : 0, p.isActive ? 1 : 0, planId
+      );
+      audit(db, actor, 'UPDATE_PLAN', `Paket ${old.name}: ${rupiah(old.price)} → ${rupiah(p.price)}, ${p.durationDays} hari, ${p.isActive ? 'dijual' : 'disembunyikan'}`, c.get('ip'), now());
+    });
+    return c.json({ ok: true });
+  })
+  .put('/pt-packages/:id', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const packageId = c.req.param('id');
+    const p = await body(c, packageSchema);
+    tx(db, () => {
+      const old = db.prepare('SELECT name, price FROM pt_packages WHERE id = ?').get(packageId) as { name: string; price: number } | undefined;
+      if (!old) throw notFound('Paket tidak ditemukan.');
+      if (p.isPopular) db.prepare('UPDATE pt_packages SET is_popular = 0').run();
+      db.prepare('UPDATE pt_packages SET name = ?, price = ?, session_count = ?, description = ?, is_popular = ?, is_active = ? WHERE id = ?').run(
+        p.name, p.price, p.sessionCount, p.description, p.isPopular ? 1 : 0, p.isActive ? 1 : 0, packageId
+      );
+      audit(db, actor, 'UPDATE_PLAN', `Paket ${old.name}: ${rupiah(old.price)} → ${rupiah(p.price)}, ${p.sessionCount} sesi, ${p.isActive ? 'dijual' : 'disembunyikan'}`, c.get('ip'), now());
+    });
+    return c.json({ ok: true });
   })
   .patch('/coaches/:id', async c => {
     const actor = requireRole(c, 'ADMIN');
@@ -281,6 +394,38 @@ export const adminRoutes = new Hono<AppEnv>()
   .delete('/classes/:id/enrollments/:memberId', c => {
     const actor = requireRole(c, 'ADMIN');
     leaveClass(c.get('deps'), actor, c.req.param('id'), c.req.param('memberId'), c.get('ip'));
+    return c.json({ ok: true });
+  })
+  .post('/equipment', async c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const e = await body(
+      c,
+      z.object({
+        name: text(2, 120),
+        category: z.enum(['Free Weights', 'Cardio', 'Machines', 'Wellness & Recovery', 'Functional']),
+        location: text(2, 120),
+        nextServiceDate: dateKey.nullable(),
+      })
+    );
+    tx(db, () => {
+      db.prepare("INSERT INTO equipment (id, name, category, location, status, next_service_date) VALUES (?, ?, ?, ?, 'OPERATIONAL', ?)").run(newId('eq'), e.name, e.category, e.location, e.nextServiceDate);
+      audit(db, actor, 'ADD_EQUIPMENT', `Alat ${e.name} (${e.location}) ditambahkan`, c.get('ip'), now());
+    });
+    return c.json({ ok: true }, 201);
+  })
+  .delete('/equipment/:id', c => {
+    const actor = requireRole(c, 'ADMIN');
+    const { db, now } = c.get('deps');
+    const equipmentId = c.req.param('id');
+    tx(db, () => {
+      const e = db.prepare('SELECT name FROM equipment WHERE id = ?').get(equipmentId) as { name: string } | undefined;
+      if (!e) throw notFound('Alat tidak ditemukan.');
+      // Deleting cascades to its damage reports, so only units without a history may go
+      if (db.prepare('SELECT 1 FROM equipment_reports WHERE equipment_id = ? LIMIT 1').get(equipmentId)) throw conflict('Alat ini punya riwayat laporan kerusakan, jadi tidak bisa dihapus.');
+      db.prepare('DELETE FROM equipment WHERE id = ?').run(equipmentId);
+      audit(db, actor, 'DELETE_EQUIPMENT', `Alat ${e.name} dihapus`, c.get('ip'), now());
+    });
     return c.json({ ok: true });
   })
   .patch('/equipment/:id', async c => {

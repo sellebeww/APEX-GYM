@@ -7,7 +7,7 @@ const PUBLIC_ROUTES = ['/#/'];
 const PORTALS: { email: string; routes: string[] }[] = [
   { email: 'reza@gym.test', routes: ['dashboard', 'qr', 'classes', 'coaching', 'membership', 'body-progress', 'referral'].map(t => `/#/member/${t}`) },
   { email: 'hendra@gym.test', routes: ['dashboard', 'clients', 'schedule', 'builder', 'nutrition'].map(t => `/#/coach/${t}`) },
-  { email: 'admin@gym.test', routes: ['dashboard', 'checkin', 'classes', 'keuangan', 'members', 'equipment'].map(t => `/#/admin/${t}`) },
+  { email: 'admin@gym.test', routes: ['dashboard', 'checkin', 'classes', 'keuangan', 'members', 'coaches', 'catalog', 'equipment'].map(t => `/#/admin/${t}`) },
 ];
 
 test('public landing page has no overflow, console errors, or axe violations', async ({ page }) => {

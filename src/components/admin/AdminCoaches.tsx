@@ -1,17 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Avatar } from '../common/Avatar';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { Modal } from '../common/Modal';
+import { CoachForm } from './CoachForm';
+import { resizeImage } from '../../lib/images';
 import { rupiah } from '../../lib/finance';
 import { toDateKey } from '../../lib/membership';
 
 const field = 'bg-surface-2 border border-line-strong rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-white';
 
 export const AdminCoaches: React.FC = () => {
-  const { coachProfiles, updateCoach, memberProfiles, updateMember, users, trainingSessions, showToast } = useApp();
+  const { coachProfiles, updateCoach, memberProfiles, updateMember, resetUserPassword, setCoachActive, setCoachPhoto, users, trainingSessions, showToast } = useApp();
 
   const coaches = Object.values(coachProfiles);
   const [selectedId, setSelectedId] = useState(coaches[0]?.userId ?? '');
   const selected = coachProfiles[selectedId] ?? coaches[0];
+  const [formFor, setFormFor] = useState<'new' | 'edit' | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [tempPassword, setTempPassword] = useState<{ name: string; password: string } | null>(null);
   // Drafts are tied to the coach they were typed for, so switching coach resets them without an effect
   const [commissionDraft, setCommissionDraft] = useState<{ id: string; value: string } | null>(null);
   const [assignDraft, setAssignDraft] = useState<{ id: string; value: string } | null>(null);
@@ -27,7 +35,69 @@ export const AdminCoaches: React.FC = () => {
   );
   const nameOf = (id: string) => users.find(u => u.id === id)?.name ?? id;
 
-  if (!selected) return <p className="text-sm text-zinc-400">Belum ada coach terdaftar.</p>;
+  // Admins receive every user, but only active coaches have a profile in the snapshot
+  const inactive = users.filter(u => u.role === 'COACH' && !coachProfiles[u.id]);
+  const changeActive = async (id: string, active: boolean) => {
+    setConfirmClose(false);
+    const res = await setCoachActive(id, active);
+    showToast(res.message, res.success ? 'success' : 'error');
+  };
+  const inactiveList = inactive.length > 0 && (
+    <section className="space-y-2 text-xs">
+      <h2 className="font-bold text-white">Coach nonaktif ({inactive.length})</h2>
+      <ul className="space-y-2">
+        {inactive.map(u => (
+          <li key={u.id} className="p-3 rounded-lg bg-surface border border-line flex items-center justify-between gap-3">
+            <span className="text-zinc-300 truncate">{u.name}</span>
+            <button onClick={() => changeActive(u.id, true)} aria-label={`Aktifkan ${u.name}`} className="text-white font-semibold hover:underline shrink-0">
+              Aktifkan
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  const addButton = (
+    <button onClick={() => setFormFor('new')} className="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-xs font-bold text-black transition-colors self-start">
+      Tambah coach
+    </button>
+  );
+  const dialogs = (
+    <>
+      <Modal isOpen={!!formFor} onClose={() => setFormFor(null)} label={formFor === 'edit' ? 'Ubah profil coach' : 'Tambah coach'}>
+        {formFor && (
+          <CoachForm
+            coach={formFor === 'edit' ? selected : undefined}
+            onDone={created => {
+              setFormFor(null);
+              if (!created) return;
+              setSelectedId(created.id);
+              setTempPassword(created);
+            }}
+          />
+        )}
+      </Modal>
+      <Modal isOpen={!!tempPassword} onClose={() => setTempPassword(null)} label="Password sementara" maxWidth="max-w-sm">
+        <div className="p-6 space-y-4">
+          <h2 className="text-base font-bold text-white">Password sementara</h2>
+          <p className="text-xs text-zinc-400">Berikan ke {tempPassword?.name} secara langsung. Password ini tidak akan ditampilkan lagi dan wajib diganti saat login.</p>
+          <p className="font-mono text-lg text-white bg-surface-2 border border-line-strong rounded-lg px-3 py-3 select-all break-all">{tempPassword?.password}</p>
+        </div>
+      </Modal>
+    </>
+  );
+
+  if (!selected) {
+    return (
+      <div className="max-w-5xl mx-auto space-y-4">
+        <h1 className="text-2xl font-extrabold uppercase text-white">Manajemen coach</h1>
+        <p className="text-sm text-zinc-400">Belum ada coach. Tambahkan coach sebelum menjual paket PT atau membuat kelas.</p>
+        {addButton}
+        {inactiveList}
+        {dialogs}
+      </div>
+    );
+  }
 
   const monthKey = toDateKey().slice(0, 7);
   const completedThisMonth = trainingSessions.filter(s => s.coachId === selected.userId && s.status === 'COMPLETED' && s.date.startsWith(monthKey)).length;
@@ -41,6 +111,25 @@ export const AdminCoaches: React.FC = () => {
     if (!commissionValid) return showToast('Komisi harus antara 10% dan 90%.', 'error');
     const res = await updateCoach(selected.userId, { commissionRatePercent: Math.round(commissionNum), version: selected.version });
     report(res, `Komisi ${selected.fullName.split(',')[0]} menjadi ${Math.round(commissionNum)}%.`);
+  };
+
+  const uploadPhoto = async (file?: File) => {
+    if (!file) return;
+    let dataUrl: string;
+    try {
+      dataUrl = await resizeImage(file);
+    } catch {
+      return showToast('Foto tidak dapat diproses. Coba file JPG, PNG, atau WebP.', 'error');
+    }
+    const res = await setCoachPhoto(selected.userId, dataUrl);
+    showToast(res.message, res.success ? 'success' : 'error');
+  };
+
+  const resetPassword = async () => {
+    setConfirmReset(false);
+    const res = await resetUserPassword(selected.userId);
+    if (res.success && res.data) setTempPassword({ name: selected.fullName, password: res.data.temporaryPassword });
+    else showToast(res.message, 'error');
   };
 
   const togglePublic = async () => {
@@ -63,10 +152,31 @@ export const AdminCoaches: React.FC = () => {
 
   return (
     <div className="max-w-5xl mx-auto space-y-8">
-      <div>
-        <h1 className="text-2xl font-extrabold uppercase text-white">Manajemen coach</h1>
-        <p className="text-xs text-zinc-400 mt-1">Atur komisi bagi hasil, penugasan klien 1-on-1, dan tampilan profil di situs publik.</p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold uppercase text-white">Manajemen coach</h1>
+          <p className="text-xs text-zinc-400 mt-1">Atur akun, komisi bagi hasil, penugasan klien 1-on-1, dan tampilan profil di situs publik.</p>
+        </div>
+        {addButton}
       </div>
+      {dialogs}
+      <ConfirmDialog
+        isOpen={confirmReset}
+        title="Reset password?"
+        confirmLabel="Ya, buat password sementara"
+        message={`Password lama ${selected.fullName} langsung tidak berlaku dan semua sesi login dikeluarkan.`}
+        onConfirm={resetPassword}
+        onCancel={() => setConfirmReset(false)}
+      />
+      <ConfirmDialog
+        isOpen={confirmClose}
+        title="Nonaktifkan coach?"
+        danger
+        confirmLabel="Ya, nonaktifkan"
+        message={`${selected.fullName} langsung keluar dan tidak bisa login. ${assigned.length} kliennya dilepas dan profilnya hilang dari situs publik. Akun bisa diaktifkan lagi.`}
+        onConfirm={() => changeActive(selected.userId, false)}
+        onCancel={() => setConfirmClose(false)}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <ul className="space-y-3">
@@ -110,6 +220,30 @@ export const AdminCoaches: React.FC = () => {
                 }`}
               >
                 {selected.isPublicApproved ? 'Tampil di situs publik' : 'Disembunyikan dari publik'}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <button onClick={() => setFormFor('edit')} className="px-3 py-2 rounded-lg bg-surface-2 border border-line-strong text-white font-semibold hover:border-white transition-colors">
+                Ubah profil
+              </button>
+              <button onClick={() => setConfirmReset(true)} className="px-3 py-2 rounded-lg bg-surface-2 border border-line-strong text-white font-semibold hover:border-white transition-colors">
+                Reset password
+              </button>
+              <label className="px-3 py-2 rounded-lg bg-surface-2 border border-line-strong text-white font-semibold hover:border-white focus-within:border-white transition-colors cursor-pointer">
+                Ganti foto
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={e => {
+                    void uploadPhoto(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button onClick={() => setConfirmClose(true)} className="px-3 py-2 rounded-lg bg-surface-2 border border-line-strong text-rose-400 font-semibold hover:border-rose-400 transition-colors">
+                Nonaktifkan
               </button>
             </div>
 
@@ -194,6 +328,7 @@ export const AdminCoaches: React.FC = () => {
           </section>
         </div>
       </div>
+      {inactiveList}
     </div>
   );
 };

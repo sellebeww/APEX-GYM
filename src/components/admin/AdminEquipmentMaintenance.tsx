@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import type { GymEquipment, EquipmentReport } from '../../types';
-import { Wrench, Clock, Search, Check } from 'lucide-react';
+import { Wrench, Clock, Search, Check, Trash2 } from 'lucide-react';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { Modal } from '../common/Modal';
+
+const field = 'w-full bg-surface-2 border border-line-strong rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-white';
+const label = 'block text-zinc-400 text-xs font-semibold mb-1.5';
 
 export const AdminEquipmentMaintenance: React.FC = () => {
   const {
@@ -9,7 +14,27 @@ export const AdminEquipmentMaintenance: React.FC = () => {
     equipmentReports,
     updateEquipmentStatus,
     updateEquipmentReportStatus,
+    addEquipment,
+    deleteEquipment,
+    showToast,
   } = useApp();
+  const [showAdd, setShowAdd] = useState(false);
+  const [addError, setAddError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<GymEquipment | null>(null);
+
+  const submitAdd = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const res = await addEquipment({
+      name: String(data.get('name')),
+      category: data.get('category') as GymEquipment['category'],
+      location: String(data.get('location')),
+      nextServiceDate: String(data.get('nextServiceDate')) || null,
+    });
+    if (!res.success) return setAddError(res.message);
+    setShowAdd(false);
+    showToast(res.message, 'success');
+  };
 
   const [activeTab, setActiveTab] = useState<'EQUIPMENT' | 'TICKETS'>('EQUIPMENT');
   const [searchQuery, setSearchQuery] = useState('');
@@ -94,8 +119,57 @@ export const AdminEquipmentMaintenance: React.FC = () => {
         </div>
       </div>
 
+      <Modal isOpen={showAdd} onClose={() => setShowAdd(false)} label="Tambah alat" maxWidth="max-w-md">
+        <form onSubmit={submitAdd} className="p-6 space-y-4">
+          <h2 className="text-base font-bold text-white pr-8">Tambah alat</h2>
+          <div>
+            <label htmlFor="eq-name" className={label}>Nama alat</label>
+            <input id="eq-name" name="name" required minLength={2} maxLength={120} className={field} />
+          </div>
+          <div>
+            <label htmlFor="eq-category" className={label}>Kategori</label>
+            <select id="eq-category" name="category" className={field}>
+              {categories.slice(1).map(c => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="eq-location" className={label}>Lokasi</label>
+            <input id="eq-location" name="location" required minLength={2} maxLength={120} className={field} />
+          </div>
+          <div>
+            <label htmlFor="eq-next" className={label}>Servis berikutnya (opsional)</label>
+            <input id="eq-next" name="nextServiceDate" type="date" className={field} />
+          </div>
+          {addError && <p role="alert" className="text-xs text-rose-400">{addError}</p>}
+          <button type="submit" className="w-full py-2.5 rounded-xl bg-white text-black text-xs font-bold hover:bg-zinc-200">Simpan alat</button>
+        </form>
+      </Modal>
+      <ConfirmDialog
+        isOpen={!!deleteTarget}
+        title="Hapus alat?"
+        danger
+        confirmLabel="Ya, hapus alat"
+        message={deleteTarget && `"${deleteTarget.name}" akan dihapus dari inventaris.`}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleteTarget(null);
+          const res = await deleteEquipment(deleteTarget.id);
+          showToast(res.message, res.success ? 'info' : 'error');
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
+
       {activeTab === 'EQUIPMENT' ? (
         <div className="space-y-4">
+          <button
+            onClick={() => {
+              setAddError('');
+              setShowAdd(true);
+            }}
+            className="px-4 py-2.5 rounded-xl bg-white hover:bg-zinc-200 text-xs font-bold text-black transition-colors"
+          >
+            Tambah alat
+          </button>
           {/* Controls: Search & Category */}
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="relative w-full sm:w-72">
@@ -164,8 +238,8 @@ export const AdminEquipmentMaintenance: React.FC = () => {
                           : 'Dalam Perbaikan'}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 font-mono text-zinc-400">{eq.lastServiceDate}</td>
-                    <td className="py-3.5 px-4 font-mono text-zinc-300">{eq.nextServiceDate}</td>
+                    <td className="py-3.5 px-4 font-mono text-zinc-400">{eq.lastServiceDate || '-'}</td>
+                    <td className="py-3.5 px-4 font-mono text-zinc-300">{eq.nextServiceDate || '-'}</td>
                     <td className="py-3.5 px-4 text-right">
                       <select
                         value={eq.status}
@@ -177,6 +251,9 @@ export const AdminEquipmentMaintenance: React.FC = () => {
                         <option value="NEEDS_SERVICE">Perlu Servis</option>
                         <option value="UNDER_MAINTENANCE">Perbaikan</option>
                       </select>
+                      <button onClick={() => setDeleteTarget(eq)} aria-label={`Hapus ${eq.name}`} className="ml-2 p-1.5 align-middle rounded-lg text-zinc-400 hover:text-rose-400 transition-colors">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </td>
                   </tr>
                 ))}

@@ -6,6 +6,7 @@ import { AdminFinance } from './AdminFinance';
 import { AdminSatisfaction } from './AdminSatisfaction';
 import { AdminMembers } from './AdminMembers';
 import { AdminCoaches } from './AdminCoaches';
+import { AdminCatalog } from './AdminCatalog';
 import { AdminAnnouncements } from './AdminAnnouncements';
 import { AdminAuditLog } from './AdminAuditLog';
 import { AdminEquipmentMaintenance } from './AdminEquipmentMaintenance';
@@ -40,6 +41,7 @@ export const AdminLayout: React.FC = () => {
       {adminTab === 'kepuasan' && <AdminSatisfaction />}
       {adminTab === 'members' && <AdminMembers />}
       {adminTab === 'coaches' && <AdminCoaches />}
+      {adminTab === 'catalog' && <AdminCatalog />}
       {adminTab === 'announcements' && <AdminAnnouncements />}
       {adminTab === 'audit' && <AdminAuditLog />}
     </PortalShell>

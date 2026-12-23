@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireActor, requireRole, type AppEnv } from '../context.ts';
 import { newId } from '../lib/crypto.ts';
 import { badRequest, forbidden, notFound } from '../lib/errors.ts';
+import { sniffImage } from '../lib/storage.ts';
 import { body, dateKey, id, parse, text } from '../lib/validate.ts';
 import { cancelPtSession, coachSlots } from '../services/booking.ts';
 import { assertCoachAccess, requireMember } from '../services/members.ts';
@@ -63,6 +64,15 @@ export const sharedRoutes = new Hono<AppEnv>()
       'Cache-Control': 'private, max-age=300',
       'Content-Disposition': 'inline',
     });
+  })
+  /** Coach portraits are public marketing images. Only a current portrait resolves, so progress photos stay private. */
+  .get('/coach-photos/:key', c => {
+    const { db, storage } = c.get('deps');
+    const key = c.req.param('key');
+    const data = db.prepare('SELECT 1 FROM coach_profiles WHERE photo_url = ?').get(`/api/coach-photos/${key}`) ? storage.read(key) : null;
+    const mime = data && sniffImage(data);
+    if (!data || !mime) throw notFound('Foto tidak ditemukan.');
+    return c.body(new Uint8Array(data), 200, { 'Content-Type': mime, 'Cache-Control': 'public, max-age=86400' });
   })
   .post('/pt-sessions/:id/cancel', c => {
     const actor = requireActor(c);

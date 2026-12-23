@@ -19,6 +19,7 @@ import {
   Bell,
   ShieldAlert,
   Wallet,
+  Tag,
 } from 'lucide-react';
 
 export type AppView = 'public' | 'member' | 'coach' | 'admin';
@@ -69,6 +70,7 @@ export const ADMIN_NAV: NavItem[] = [
   { id: 'kepuasan', label: 'Kepuasan & Keluhan', short: 'Kepuasan', icon: Heart },
   { id: 'members', label: 'Manajemen Member', short: 'Member', icon: Users, primary: true },
   { id: 'coaches', label: 'Manajemen Coach', short: 'Coach', icon: UserCheck },
+  { id: 'catalog', label: 'Paket & Harga', short: 'Paket', icon: Tag },
   { id: 'announcements', label: 'Pengumuman & Banner', short: 'Info', icon: Bell },
   { id: 'audit', label: 'Audit Log Sistem', short: 'Audit', icon: ShieldAlert },
 ];

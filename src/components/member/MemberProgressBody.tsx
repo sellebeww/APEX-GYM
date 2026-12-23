@@ -2,36 +2,14 @@ import React, { useMemo, useRef, useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Camera, Award, Lock, Scale, Trophy, Flame, Dumbbell, Target, ImagePlus, type LucideIcon } from 'lucide-react';
 import { Modal } from '../common/Modal';
+import { resizeImage } from '../../lib/images';
 import { formatDateId, toDateKey } from '../../lib/membership';
 import type { BodyMeasurement } from '../../types';
 
 const fieldClass =
   'w-full bg-surface-2 border border-line-strong rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:border-white';
 
-const MAX_PHOTO_PX = 900;
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
-
-/** Downscale a chosen image so it stays light enough to keep in app state. */
-function resizeImage(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, MAX_PHOTO_PX / Math.max(img.width, img.height));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
-      URL.revokeObjectURL(url);
-      resolve(canvas.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('Gambar tidak dapat dibaca'));
-    };
-    img.src = url;
-  });
-}
 
 /** Minimal dependency-free line chart (one series, labelled axes) */
 const TrendChart: React.FC<{ title: string; unit: string; points: { date: string; value: number }[] }> = ({ title, unit, points }) => {

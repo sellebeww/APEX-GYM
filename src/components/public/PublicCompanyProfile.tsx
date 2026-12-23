@@ -412,7 +412,7 @@ export const PublicCompanyProfile: React.FC<PublicCompanyProfileProps> = ({ onOp
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-16 items-stretch">
-            {membershipPlans.map((plan, idx) => {
+            {membershipPlans.filter(p => p.isActive).map((plan, idx) => {
               const months = Math.max(1, Math.round(plan.durationDays / 30.4));
               const perMonth = plan.durationDays >= 30 ? Math.round(plan.price / months) : null;
               return (
@@ -485,11 +485,11 @@ export const PublicCompanyProfile: React.FC<PublicCompanyProfileProps> = ({ onOp
                   Dampingi setiap repetisi dengan teknik aman, meal plan makro presisi, dan evaluasi berkala.
                 </p>
               </div>
-              <p className="text-xs text-zinc-500">Sesi berlaku fleksibel hingga 3 bulan</p>
+              <p className="text-xs text-zinc-500">Sesi bisa dipakai selama membership aktif</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-              {ptPackages.map(pkg => (
+              {ptPackages.filter(p => p.isActive).map(pkg => (
                 <div
                   key={pkg.id}
                   className={`p-5 rounded-xl border flex flex-col justify-between transition-colors ${

@@ -1,5 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  CoachProfile,
+  MembershipPlan,
+  PtPackage,
   AppSnapshot,
   CheckIn,
   CoachAvailability,
@@ -49,6 +52,9 @@ export interface MemberPatch {
   version?: number;
 }
 
+export type CoachInput = Pick<CoachProfile, 'fullName' | 'title' | 'specialties' | 'certifications' | 'experienceYears' | 'bio' | 'pricePerSession'>;
+export type PlanInput = Omit<MembershipPlan, 'id'>;
+export type PtPackageInput = Omit<PtPackage, 'id' | 'pricePerSession'>;
 export type ClassInput = Pick<GroupClass, 'name' | 'category' | 'dayOfWeek' | 'startTime' | 'endTime' | 'coachId' | 'room' | 'maxCapacity' | 'intensity' | 'description'>;
 
 const EMPTY_SNAPSHOT: AppSnapshot = {
@@ -167,6 +173,16 @@ interface AppContextType extends SnapshotData {
   setLiveGymOccupancy: (count: number) => Promise<ActionResult>;
   updateMember: (memberId: string, patch: MemberPatch) => Promise<ActionResult>;
   resetUserPassword: (userId: string) => Promise<ActionResult<{ temporaryPassword: string }>>;
+  createCoach: (data: CoachInput & { email: string; phone: string }) => Promise<ActionResult<{ id: string; temporaryPassword: string }>>;
+  updateCoachProfile: (coachId: string, data: CoachInput & { version: number }) => Promise<ActionResult>;
+  setCoachActive: (coachId: string, active: boolean) => Promise<ActionResult>;
+  setCoachPhoto: (coachId: string, dataUrl: string) => Promise<ActionResult>;
+  addPlan: (data: PlanInput) => Promise<ActionResult>;
+  addPtPackage: (data: PtPackageInput) => Promise<ActionResult>;
+  addEquipment: (data: Pick<GymEquipment, 'name' | 'category' | 'location'> & { nextServiceDate: string | null }) => Promise<ActionResult>;
+  deleteEquipment: (id: string) => Promise<ActionResult>;
+  updatePlan: (id: string, data: PlanInput) => Promise<ActionResult>;
+  updatePtPackage: (id: string, data: PtPackageInput) => Promise<ActionResult>;
   updateCoach: (coachId: string, patch: { commissionRatePercent?: number; isPublicApproved?: boolean; version?: number }) => Promise<ActionResult>;
   addExpense: (expense: Omit<Expense, 'id' | 'categoryLabel'>) => Promise<ActionResult>;
   deleteExpense: (expenseId: string) => Promise<ActionResult>;
@@ -213,7 +229,7 @@ function withResolvedImages(s: AppSnapshot): AppSnapshot {
     ...s,
     me: s.me ? { ...s.me, avatarUrl: resolveImage(s.me.avatarUrl) } : null,
     users: s.users.map(u => ({ ...u, avatarUrl: resolveImage(u.avatarUrl) })),
-    coachProfiles: Object.fromEntries(Object.entries(s.coachProfiles).map(([id, c]) => [id, { ...c, photoUrl: resolveImage(c.photoUrl) ?? '' }])),
+    coachProfiles: Object.fromEntries(Object.entries(s.coachProfiles).map(([id, c]) => [id, { ...c, photoUrl: resolveImage(c.photoUrl) || '/coach-placeholder.svg' }])),
     testimonials: s.testimonials.map(t => ({ ...t, avatarUrl: resolveImage(t.avatarUrl) })),
   };
 }
@@ -522,6 +538,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLiveGymOccupancy: count => run(put('/api/admin/occupancy', { count }), 'Kepadatan diperbarui.'),
     updateMember: (memberId, p) => run(patch(`/api/admin/members/${enc(memberId)}`, p)),
     resetUserPassword: userId => run(() => api<{ temporaryPassword: string }>('POST', `/api/admin/users/${enc(userId)}/reset-password`, {}), 'Password sementara dibuat.'),
+    createCoach: data => run(() => api<{ id: string; temporaryPassword: string }>('POST', '/api/admin/coaches', data), 'Akun coach dibuat.'),
+    updateCoachProfile: (coachId, data) => run(put(`/api/admin/coaches/${enc(coachId)}`, data), 'Profil coach diperbarui.'),
+    setCoachActive: (coachId, active) => run(put(`/api/admin/coaches/${enc(coachId)}/active`, { active })),
+    setCoachPhoto: (coachId, dataUrl) => run(put(`/api/admin/coaches/${enc(coachId)}/photo`, { dataUrl }), 'Foto coach diganti.'),
+    addPlan: data => run(post('/api/admin/membership-plans', data), 'Paket ditambahkan.'),
+    addPtPackage: data => run(post('/api/admin/pt-packages', data), 'Paket ditambahkan.'),
+    addEquipment: data => run(post('/api/admin/equipment', data), 'Alat ditambahkan.'),
+    deleteEquipment: id => run(del(`/api/admin/equipment/${enc(id)}`), 'Alat dihapus.'),
+    updatePlan: (id, data) => run(put(`/api/admin/membership-plans/${enc(id)}`, data), 'Paket diperbarui.'),
+    updatePtPackage: (id, data) => run(put(`/api/admin/pt-packages/${enc(id)}`, data), 'Paket diperbarui.'),
     updateCoach: (coachId, p) => run(patch(`/api/admin/coaches/${enc(coachId)}`, p), 'Profil coach diperbarui.'),
     addExpense: e => run(post('/api/admin/expenses', { title: e.title, amount: e.amount, category: e.category, date: e.date, notes: e.notes || undefined }), 'Pengeluaran dicatat.'),
     deleteExpense: id => run(del(`/api/admin/expenses/${enc(id)}`), 'Pengeluaran dihapus.'),

@@ -67,7 +67,7 @@ export function createApp(deps: Deps) {
     c.set('ip', ip);
     await next();
     for (const [k, v] of Object.entries(securityHeaders(deps.config.isProduction))) c.header(k, v);
-    if (c.req.path.startsWith('/api/')) c.header('Cache-Control', 'no-store');
+    if (c.req.path.startsWith('/api/') && !c.req.path.startsWith('/api/coach-photos/')) c.header('Cache-Control', 'no-store');
   });
 
   // CSRF: state-changing API calls must come from our own origin and carry a header
@@ -99,7 +99,8 @@ export function createApp(deps: Deps) {
   });
 
   app.use('/api/*', async (c, next) => {
-    if (c.req.path === '/api/member/photos') return next();
+    // These two routes set their own, larger limit
+    if (c.req.path === '/api/member/photos' || /^\/api\/admin\/coaches\/[^/]+\/photo$/.test(c.req.path)) return next();
     return bodyLimit({ maxSize: 256 * 1024, onError: () => { throw new HttpError(413, 'Data yang dikirim terlalu besar.'); } })(c, next);
   });
 

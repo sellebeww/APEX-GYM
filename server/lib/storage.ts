@@ -1,6 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { bodyLimit } from 'hono/body-limit';
+import { PROGRESS_PHOTO_MAX_BYTES } from '../../shared/rules.ts';
 import { randomToken } from './crypto.ts';
+import { badRequest, HttpError } from './errors.ts';
 
 export type ImageMime = 'image/jpeg' | 'image/png' | 'image/webp';
 
@@ -45,6 +48,25 @@ export function stripJpegMetadata(buf: Buffer): Buffer | null {
     i += 2 + len;
   }
   return null;
+}
+
+const tooLarge = () => new HttpError(413, 'Foto terlalu besar (maksimal 5 MB).');
+
+/** Request size limit for routes that take a photo as a data URL (base64 adds a third). */
+export const photoBodyLimit = bodyLimit({ maxSize: Math.ceil((PROGRESS_PHOTO_MAX_BYTES * 4) / 3) + 64 * 1024, onError: () => { throw tooLarge(); } });
+
+/** Validates an uploaded data URL by its actual bytes and strips JPEG metadata. */
+export function decodePhoto(dataUrl: string): { data: Buffer; mime: ImageMime } {
+  const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) throw badRequest('Format foto tidak didukung. Gunakan JPG, PNG, atau WebP.');
+  const data = Buffer.from(match[2], 'base64');
+  if (data.length > PROGRESS_PHOTO_MAX_BYTES) throw tooLarge();
+  const mime = sniffImage(data);
+  if (!mime) throw badRequest('File bukan gambar yang valid.');
+  if (mime !== 'image/jpeg') return { data, mime };
+  const stripped = stripJpegMetadata(data);
+  if (!stripped) throw badRequest('File JPEG rusak atau tidak valid.');
+  return { data: stripped, mime };
 }
 
 export interface PhotoStorage {

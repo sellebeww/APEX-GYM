@@ -95,6 +95,8 @@ export interface MembershipPlan {
   periodLabel: string;
   features: string[];
   isPopular?: boolean;
+  /** false = hidden from sale; only admins receive hidden items */
+  isActive?: boolean;
 }
 
 export interface PtPackage {
@@ -105,6 +107,8 @@ export interface PtPackage {
   pricePerSession: number;
   description: string;
   isPopular?: boolean;
+  /** false = hidden from sale; only admins receive hidden items */
+  isActive?: boolean;
 }
 
 export interface Payment {
