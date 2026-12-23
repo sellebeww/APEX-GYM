@@ -15,7 +15,8 @@ export interface AppConfig {
   /** Public base URL, used for payment-provider redirects */
   publicUrl: string;
   cookieSecure: boolean;
-  trustProxy: boolean;
+  /** Reverse proxies in front of the server that append to X-Forwarded-For; 0 = ignore the header */
+  trustProxyHops: number;
   qrSigningSecret: string;
   /** Demo only: signs session tokens so serverless instances with separate databases accept each other's sessions */
   sessionSecret: string | null;
@@ -87,7 +88,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     allowedOrigins,
     publicUrl,
     cookieSecure: bool(env.COOKIE_SECURE, isProduction),
-    trustProxy: bool(env.TRUST_PROXY, false),
+    trustProxyHops: /^\d+$/.test(env.TRUST_PROXY ?? '') ? Number(env.TRUST_PROXY) : Number(bool(env.TRUST_PROXY, false)),
     qrSigningSecret,
     sessionSecret: demoMode && (env.SESSION_SECRET ?? '').length >= 32 ? env.SESSION_SECRET! : null,
     demoMode,

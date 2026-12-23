@@ -54,9 +54,9 @@ export function createApp(deps: Deps) {
   app.use('*', async (c, next) => {
     c.set('deps', deps);
     let ip = 'unknown';
-    // The last entry is the one our own proxy added; earlier ones come from the client and can be forged.
-    // shortcut: assumes exactly one proxy, count hops from the right if a CDN is put in front of it
-    if (deps.config.trustProxy) ip = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() || ip;
+    // Each trusted proxy appends one entry, so count from the right; anything further left can be forged by the client.
+    const hops = deps.config.trustProxyHops;
+    if (hops) ip = c.req.header('x-forwarded-for')?.split(',').at(-hops)?.trim() || ip;
     if (ip === 'unknown') {
       try {
         ip = getConnInfo(c).remote.address ?? 'unknown';

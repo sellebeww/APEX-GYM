@@ -106,6 +106,13 @@ describe('login rate limit', () => {
     expect((await attempt(proxied, { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' })).status).toBe(429);
     expect((await attempt(proxied, { 'x-forwarded-for': '203.0.113.7, 203.0.113.8' })).status).toBe(200);
   });
+
+  it('counts hops from the right when a CDN sits in front of the proxy', async () => {
+    const proxied = setup({ env: { TRUST_PROXY: '2' } });
+    exhaust(proxied, '203.0.113.7');
+    expect((await attempt(proxied, { 'x-forwarded-for': '10.0.0.1, 203.0.113.7, 198.51.100.1' })).status).toBe(429);
+    expect((await attempt(proxied, { 'x-forwarded-for': '203.0.113.7, 203.0.113.8, 198.51.100.1' })).status).toBe(200);
+  });
 });
 
 describe('registration', () => {
