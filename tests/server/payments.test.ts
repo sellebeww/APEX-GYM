@@ -242,6 +242,22 @@ describe('Midtrans webhook', () => {
     expect(profileOf(t, 'member-siti').end_date < '2026-10-14').toBe(true);
   });
 
+  it('a payment made after the order was cancelled or expired still grants the membership, once', async () => {
+    expect((await t.call('POST', `/api/payments/${paymentId}/cancel`, { cookie: siti })).json.ok).toBe(true);
+    // An unconfirmed claim must not revive the order
+    expect((await hook(notification(orderId, '380000.00', 'settlement'))).status).toBe(503);
+    expect(paymentOf(t, paymentId).status).toBe('FAILED');
+    fake.statusByOrder.set(orderId, { transaction_status: 'settlement', gross_amount: '380000.00', status_code: '200' });
+    await hook(notification(orderId, '380000.00', 'settlement'));
+    await hook({ ...notification(orderId, '380000.00', 'settlement'), transaction_id: 'trx-2' });
+    expect(paymentOf(t, paymentId).status).toBe('SUCCESS');
+    expect(profileOf(t, 'member-siti').end_date).toBe('2026-11-12');
+    // A refunded order stays refunded even if an old "paid" event arrives again
+    await hook(notification(orderId, '380000.00', 'refund'));
+    await hook({ ...notification(orderId, '380000.00', 'settlement'), transaction_id: 'trx-3' });
+    expect(paymentOf(t, paymentId).status).toBe('REFUNDED');
+  });
+
   it('a refund notification reverses a settled payment', async () => {
     fake.statusByOrder.set(orderId, { transaction_status: 'settlement', gross_amount: '380000.00', status_code: '200' });
     await hook(notification(orderId, '380000.00', 'settlement'));

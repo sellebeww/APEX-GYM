@@ -134,13 +134,16 @@ export async function createOrder(deps: Deps, actor: Actor, input: CreateOrderIn
 
 /**
  * Marks a PENDING payment as paid and applies what it bought, exactly once.
- * Safe to call repeatedly (webhook retries, double clicks): anything not PENDING is a no-op.
+ * Safe to call repeatedly (webhook retries, double clicks): an already settled or refunded payment is a no-op.
+ * A closed (FAILED/EXPIRED) order only settles with `acceptClosed`: the gateway confirmed it holds the money,
+ * because its payment page stays open after the order is cancelled here.
  */
-export function settlePayment(db: DB, paymentId: string, by: AuditActor, now: Date, ip: string | null = null): { applied: boolean; payment: PaymentRow } {
+export function settlePayment(db: DB, paymentId: string, by: AuditActor, now: Date, ip: string | null = null, acceptClosed = false): { applied: boolean; payment: PaymentRow } {
   return tx(db, () => {
     const p = getPayment(db, paymentId);
     if (!p) throw notFound('Pembayaran tidak ditemukan.');
-    if (p.status !== 'PENDING') return { applied: false, payment: p };
+    const closed = p.status === 'FAILED' || p.status === 'EXPIRED';
+    if (p.status !== 'PENDING' && !(closed && acceptClosed)) return { applied: false, payment: p };
 
     let note = '';
     if (p.member_id && p.source === 'MEMBERSHIP' && p.item_quantity) {
@@ -153,9 +156,9 @@ export function settlePayment(db: DB, paymentId: string, by: AuditActor, now: Da
     }
     const iso = now.toISOString();
     db.prepare(
-      "UPDATE payments SET status = 'SUCCESS', paid_at = ?, applied_at = ?, confirmed_by = ?, notes = ?, updated_at = ? WHERE id = ? AND status = 'PENDING'"
+      "UPDATE payments SET status = 'SUCCESS', paid_at = ?, applied_at = ?, confirmed_by = ?, notes = ?, updated_at = ? WHERE id = ?"
     ).run(iso, iso, by.id, note || p.package_name, iso, p.id);
-    audit(db, by, 'PAYMENT_SETTLED', `${p.invoice_number} lunas (${rupiah(p.amount)}, ${p.customer_name}). ${note}`, ip, now);
+    audit(db, by, 'PAYMENT_SETTLED', `${p.invoice_number} lunas (${rupiah(p.amount)}, ${p.customer_name}). ${note}${closed ? ' (dibayar setelah pesanan ditutup)' : ''}`, ip, now);
     return { applied: true, payment: getPayment(db, paymentId)! };
   });
 }
@@ -252,7 +255,7 @@ async function applyNotification(deps: Deps, n: GatewayNotification, p: PaymentR
 
   switch (status) {
     case 'SUCCESS':
-      settlePayment(db, p.id, SYSTEM_ACTOR, now);
+      settlePayment(db, p.id, SYSTEM_ACTOR, now, null, true);
       return 'settled';
     case 'FAILED':
     case 'EXPIRED':
