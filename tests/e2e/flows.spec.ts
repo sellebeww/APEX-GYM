@@ -51,7 +51,7 @@ test.describe('QR check-in', () => {
     await page.goto('/#/admin/checkin');
     await page.locator('input[type="text"], input:not([type])').first().fill('kode-salah');
     await page.keyboard.press('Enter');
-    await expect(page.getByText(/Akses ditolak/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Akses ditolak' })).toBeVisible();
     assertClean();
   });
 });
