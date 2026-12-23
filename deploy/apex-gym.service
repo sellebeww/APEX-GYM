@@ -1,0 +1,20 @@
+[Unit]
+Description=APEX Gym
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=apex
+WorkingDirectory=/opt/apex-gym
+EnvironmentFile=/etc/apex-gym.env
+ExecStart=/usr/bin/node server/index.ts
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/apex-gym
+
+[Install]
+WantedBy=multi-user.target

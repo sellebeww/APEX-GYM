@@ -1,0 +1,5 @@
+# Ganti dengan domain Anda. Caddy mengurus sertifikat HTTPS dan X-Forwarded-For sendiri.
+apexgym.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787
+}

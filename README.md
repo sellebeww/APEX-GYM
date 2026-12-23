@@ -98,16 +98,14 @@ Salin `.env.example`, isi di server (jangan commit). Di production server menola
 | `DATABASE_PATH`, `UPLOAD_DIR` | arahkan ke disk persisten |
 | `TRUST_PROXY` | jumlah proxy tepercaya di depan server yang menambahkan `X-Forwarded-For`: `false` atau `0` tanpa proxy, `true` atau `1` satu reverse proxy, `2` CDN + reverse proxy. Angka yang terlalu besar membuat IP bisa dipalsukan |
 
-Langkah:
+Panduan lengkap untuk satu server Ubuntu: [docs/DEPLOY.md](docs/DEPLOY.md). Ringkasnya:
 
 1. `npm ci && npm run build`
 2. Buat admin pertama (password tidak masuk riwayat shell):
    `ADMIN_NAME="Nama" ADMIN_EMAIL=owner@domain.com ADMIN_PHONE=0812xxxxxxxx ADMIN_PASSWORD='...' NODE_ENV=production npm run admin:create`
    (perintah ini juga membutuhkan `QR_SIGNING_SECRET`, `PUBLIC_URL`, dan `MIDTRANS_SERVER_KEY` karena memakai validasi konfigurasi yang sama).
 3. `npm start` (server API + file statis `dist/` pada port `PORT`, default 8787). Pasang reverse proxy HTTPS di depannya (Caddy/nginx) dan teruskan `X-Forwarded-For`.
-4. Periksa paket yang dijual. Pada start pertama, database kosong diisi paket dan harga standar dari `server/db/seed-data.ts`. Ubah harga **sebelum** membuka penjualan, misalnya:
-   `sqlite3 data/apex.db "UPDATE membership_plans SET price = 400000, period_label = 'per bulan' WHERE id = 'plan-1m'"`
-   (`is_active = 0` menyembunyikan paket; paket PT ada di tabel `pt_packages`).
+4. Masuk sebagai admin. Periksa harga di **Paket & Harga** dan buat akun coach di **Manajemen Coach** (paket PT dan kelas butuh minimal satu coach). Pada start pertama, database kosong diisi paket standar, pustaka latihan, dan daftar makanan.
 5. Di Midtrans, set **Payment Notification URL** ke `https://<domain>/api/payments/webhooks/midtrans`.
 6. Jalankan **satu instance saja**: SQLite dan rate limiter berada di memori/berkas lokal proses.
 
@@ -126,7 +124,6 @@ Checklist deployment: typecheck/lint/test/E2E hijau â†’ env production terisi â†
 ## Batasan dan yang belum terbukti
 
 - **Pembayaran Midtrans belum terbukti** terhadap sandbox sungguhan, termasuk pengiriman webhook lewat internet.
-- **Belum ada layar admin untuk paket dan harga.** Database kosong otomatis diisi paket standar saat server start (lihat langkah 4 di atas); perubahan harga dilakukan lewat SQL.
 - Pesanan yang dibatalkan di aplikasi masih bisa dibayar di halaman Midtrans yang terbuka. Setelah Midtrans mengonfirmasi uangnya masuk, paket tetap diaktifkan dan dicatat di audit log. Bila member tidak menginginkannya, lakukan refund.
 - **Nomor WhatsApp gym belum diisi.** Isi `whatsappIntl` dan `whatsappDisplay` di `src/config/gym.ts` dengan nomor resmi; selama kosong, tautan WhatsApp dan formulir kontak disembunyikan.
 - Safari/iOS **belum diuji di perangkat**. Scanner memakai `BarcodeDetector` bila ada, jika tidak memakai `jsqr` (decode diuji unit, bukan dengan kamera nyata); kamera butuh HTTPS. Input manual/barcode reader selalu tersedia dan divalidasi server.

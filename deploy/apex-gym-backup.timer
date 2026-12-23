@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup harian APEX Gym
+
+[Timer]
+# 02:30 WIB, saat gym tutup
+OnCalendar=*-*-* 02:30:00 Asia/Jakarta
+Persistent=true
+
+[Install]
+WantedBy=timers.target
