@@ -1,6 +1,7 @@
 import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { MapPin, Phone, Clock } from 'lucide-react';
+import { GYM_CONTACT } from '../../config/gym';
 import { BrandLogo } from './BrandLogo';
 
 export const Footer: React.FC = () => {
@@ -51,12 +52,14 @@ export const Footer: React.FC = () => {
               <MapPin className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
               <span>Jl. Puri Indah Raya Blok A3 No. 12, Kembangan, Jakarta Barat 11610</span>
             </li>
-            <li className="flex items-center gap-2.5">
-              <Phone className="w-4 h-4 text-zinc-500 shrink-0" />
-              <a href="https://wa.me/6281288009911" target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
-                WhatsApp +62 812-8800-9911
-              </a>
-            </li>
+            {GYM_CONTACT.whatsappIntl && (
+              <li className="flex items-center gap-2.5">
+                <Phone className="w-4 h-4 text-zinc-500 shrink-0" />
+                <a href={`https://wa.me/${GYM_CONTACT.whatsappIntl}`} target="_blank" rel="noopener noreferrer" className="hover:text-white transition-colors">
+                  WhatsApp {GYM_CONTACT.whatsappDisplay}
+                </a>
+              </li>
+            )}
             <li className="flex items-start gap-2.5">
               <Clock className="w-4 h-4 text-zinc-500 shrink-0 mt-0.5" />
               <span>Sen–Jum 06:00–22:00 WIB<br />Sab–Min 07:00–21:00 WIB</span>

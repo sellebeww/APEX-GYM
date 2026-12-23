@@ -888,110 +888,116 @@ export const PublicCompanyProfile: React.FC<PublicCompanyProfileProps> = ({ onOp
                   Sabtu–Minggu 07.00–21.00 WIB
                 </div>
               </li>
-              <li className="flex items-start gap-3.5">
-                <Phone className="w-5 h-5 text-zinc-500 shrink-0 mt-0.5" />
-                <div>
-                  <span className="font-bold text-white block">WhatsApp resmi</span>
-                  {GYM_CONTACT.whatsappDisplay}
-                </div>
-              </li>
+              {GYM_CONTACT.whatsappIntl && (
+                <li className="flex items-start gap-3.5">
+                  <Phone className="w-5 h-5 text-zinc-500 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold text-white block">WhatsApp resmi</span>
+                    {GYM_CONTACT.whatsappDisplay}
+                  </div>
+                </li>
+              )}
             </ul>
-            <a
-              href={`https://wa.me/${GYM_CONTACT.whatsappIntl}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-emerald-700 hover:bg-emerald-700 text-white font-bold text-sm transition-colors"
-            >
-              <MessageCircle className="w-4 h-4" />
-              Chat via WhatsApp
-            </a>
-          </div>
-
-          <div className="bg-surface rounded-2xl border border-line p-6 sm:p-8 self-start">
-            <h3 className="text-lg font-bold text-white mb-1">Tanya konsultan kebugaran</h3>
-            <p className="text-sm text-zinc-400 mb-6">Isi data singkat, kami lanjutkan percakapan lewat WhatsApp.</p>
-
-            {contactSubmitted ? (
-              <div role="status" className="p-5 rounded-xl bg-emerald-950/40 border border-emerald-800 text-emerald-300 text-sm text-center">
-                <p className="font-bold mb-3">Terima kasih! Pertanyaan Anda sudah diteruskan ke WhatsApp.</p>
-                <button onClick={() => setContactSubmitted(false)} className="text-xs underline underline-offset-4 hover:text-white">
-                  Kirim pertanyaan lain
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleContactSubmit} className="space-y-4" noValidate>
-                <div>
-                  <label htmlFor="contact-name" className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                    Nama lengkap
-                  </label>
-                  <input
-                    id="contact-name"
-                    type="text"
-                    autoComplete="name"
-                    required
-                    placeholder="Nama Anda"
-                    value={contactName}
-                    onChange={e => setContactName(e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="contact-phone" className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                    Nomor WhatsApp
-                  </label>
-                  <input
-                    id="contact-phone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="tel"
-                    required
-                    placeholder="0812-xxxx-xxxx"
-                    value={contactPhone}
-                    onChange={e => setContactPhone(e.target.value)}
-                    className={fieldClass}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="contact-msg" className="block text-xs font-semibold text-zinc-300 mb-1.5">
-                    Tujuan atau pertanyaan <span className="text-zinc-500 font-normal">(opsional)</span>
-                  </label>
-                  <textarea
-                    id="contact-msg"
-                    rows={3}
-                    maxLength={500}
-                    placeholder="Contoh: Ingin trial hari Sabtu dan konsultasi fat loss dengan Coach Sarah"
-                    value={contactMsg}
-                    onChange={e => setContactMsg(e.target.value)}
-                    className={`${fieldClass} resize-none`}
-                  />
-                </div>
-
-                {contactError && (
-                  <p role="alert" className="text-xs text-rose-400">
-                    {contactError}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSubmittingContact}
-                  className="w-full py-3.5 rounded-lg text-sm font-bold bg-white text-black hover:bg-zinc-200 transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {isSubmittingContact ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Membuka WhatsApp…
-                    </>
-                  ) : (
-                    <>
-                      <Send className="w-4 h-4" />
-                      Kirim via WhatsApp
-                    </>
-                  )}
-                </button>
-              </form>
+            {GYM_CONTACT.whatsappIntl && (
+              <a
+                href={`https://wa.me/${GYM_CONTACT.whatsappIntl}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-emerald-700 hover:bg-emerald-700 text-white font-bold text-sm transition-colors"
+              >
+                <MessageCircle className="w-4 h-4" />
+                Chat via WhatsApp
+              </a>
             )}
           </div>
+
+          {GYM_CONTACT.whatsappIntl && (
+            <div className="bg-surface rounded-2xl border border-line p-6 sm:p-8 self-start">
+              <h3 className="text-lg font-bold text-white mb-1">Tanya konsultan kebugaran</h3>
+              <p className="text-sm text-zinc-400 mb-6">Isi data singkat, kami lanjutkan percakapan lewat WhatsApp.</p>
+
+              {contactSubmitted ? (
+                <div role="status" className="p-5 rounded-xl bg-emerald-950/40 border border-emerald-800 text-emerald-300 text-sm text-center">
+                  <p className="font-bold mb-3">Terima kasih! Pertanyaan Anda sudah diteruskan ke WhatsApp.</p>
+                  <button onClick={() => setContactSubmitted(false)} className="text-xs underline underline-offset-4 hover:text-white">
+                    Kirim pertanyaan lain
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleContactSubmit} className="space-y-4" noValidate>
+                  <div>
+                    <label htmlFor="contact-name" className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                      Nama lengkap
+                    </label>
+                    <input
+                      id="contact-name"
+                      type="text"
+                      autoComplete="name"
+                      required
+                      placeholder="Nama Anda"
+                      value={contactName}
+                      onChange={e => setContactName(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-phone" className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                      Nomor WhatsApp
+                    </label>
+                    <input
+                      id="contact-phone"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
+                      required
+                      placeholder="0812-xxxx-xxxx"
+                      value={contactPhone}
+                      onChange={e => setContactPhone(e.target.value)}
+                      className={fieldClass}
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="contact-msg" className="block text-xs font-semibold text-zinc-300 mb-1.5">
+                      Tujuan atau pertanyaan <span className="text-zinc-500 font-normal">(opsional)</span>
+                    </label>
+                    <textarea
+                      id="contact-msg"
+                      rows={3}
+                      maxLength={500}
+                      placeholder="Contoh: Ingin trial hari Sabtu dan konsultasi fat loss dengan Coach Sarah"
+                      value={contactMsg}
+                      onChange={e => setContactMsg(e.target.value)}
+                      className={`${fieldClass} resize-none`}
+                    />
+                  </div>
+
+                  {contactError && (
+                    <p role="alert" className="text-xs text-rose-400">
+                      {contactError}
+                    </p>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={isSubmittingContact}
+                    className="w-full py-3.5 rounded-lg text-sm font-bold bg-white text-black hover:bg-zinc-200 transition-colors flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {isSubmittingContact ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        Membuka WhatsApp…
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" />
+                        Kirim via WhatsApp
+                      </>
+                    )}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       </section>
     </div>

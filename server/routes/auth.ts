@@ -72,6 +72,6 @@ export const authRoutes = new Hono<AppEnv>()
     await body(c, z.object({ email }));
     return c.json({
       ok: true,
-      message: 'Reset password dilakukan oleh resepsionis APEX Gym. Datang ke meja depan atau hubungi WhatsApp kami dengan email terdaftar Anda.',
+      message: 'Reset password dilakukan oleh resepsionis APEX Gym. Datang ke meja depan dengan email terdaftar Anda.',
     });
   });
