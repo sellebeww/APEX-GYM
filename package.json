@@ -2,6 +2,8 @@
   "name": "apex-gym",
   "private": true,
   "version": "0.0.0",
+  "license": "MIT",
+  "author": "Vassel Goleyu",
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.ts",
@@ -13,6 +15,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "admin:create": "node scripts/create-admin.ts",
+    "native:check": "node -e \"new (require('better-sqlite3'))(':memory:')\"",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json && tsc -p tsconfig.e2e.json",
     "lint": "oxlint",
     "test": "vitest run",
