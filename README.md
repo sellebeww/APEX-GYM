@@ -31,6 +31,17 @@ npm run dev             # frontend di http://127.0.0.1:3000, /api diteruskan ke 
 
 Semua variabel environment opsional di development (lihat `.env.example`). Untuk mulai dari data kosong lagi, hentikan server lalu hapus folder `data/`.
 
+### Modul native `better-sqlite3`
+
+Server dan tes memakai `better-sqlite3`, modul native yang harus cocok dengan versi Node, OS, dan arsitektur CPU. `npm ci` biasanya mengunduh binary siap pakai atau mengompilasinya. Bila skrip instalasi dilewati (`ignore-scripts`) atau versi Node diganti setelah instalasi, server dan tes gagal dengan pesan seperti `Could not locate the bindings file` atau `was compiled against a different Node.js version`.
+
+```bash
+npm run native:check            # tanpa output = modul siap dipakai
+npm rebuild better-sqlite3      # jalankan bila perintah di atas gagal
+```
+
+Bila tidak ada binary siap pakai untuk platform Anda, rebuild membutuhkan Python 3 dan compiler C++ (macOS: `xcode-select --install`; Debian/Ubuntu: `sudo apt install python3 build-essential`; Windows: Visual Studio Build Tools dengan workload C++).
+
 ### Akun demo (khusus development)
 
 `DEMO_MODE` aktif otomatis di development: DB kosong diisi data sintetis dan tombol **Akun Demo** muncul di header. Password semua akun demo: `ApexDemo2026` (ubah dengan `SEED_PASSWORD` sebelum run pertama). Server **menolak start** di production jika `DEMO_MODE=true`.
@@ -47,6 +58,7 @@ Semua variabel environment opsional di development (lihat `.env.example`). Untuk
 |---|---|
 | `npm run typecheck` | `tsc` strict untuk frontend, server, dan tes E2E |
 | `npm run lint` | oxlint |
+| `npm run native:check` | memastikan modul native `better-sqlite3` bisa dimuat |
 | `npm test` | unit + integrasi (vitest; server diuji lewat `app.request` dengan DB in-memory) |
 | `npm run test:e2e` | build lalu Playwright (Chromium; server + DB sementara di `test-results/`). Pertama kali: `npx playwright install chromium` |
 | `npm run build` | build produksi frontend ke `dist/` |
@@ -128,3 +140,7 @@ src/           frontend React (components/, context/AppContext.tsx, lib/)
 scripts/       create-admin.ts
 tests/server/  tes integrasi API    tests/e2e/  tes Playwright
 ```
+
+## Lisensi
+
+[MIT](LICENSE). Copyright (c) 2026 Vassel Goleyu.
