@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addDaysToKey, calendarDaysUntil, deriveMembershipStatus, getDaysRemaining, toDateKey } from '../membership';
 
-const noon = (key: string) => new Date(`${key}T12:00:00`);
+const noon = (key: string) => new Date(`${key}T12:00:00+07:00`);
 
 describe('membership dates', () => {
   it('counts calendar days, with today as day 0 (still valid)', () => {
@@ -16,7 +16,7 @@ describe('membership dates', () => {
   });
 
   it('treats the last day as valid all day (no off-by-one near midnight)', () => {
-    const lateEvening = new Date('2026-10-14T23:30:00');
+    const lateEvening = new Date('2026-10-14T23:30:00+07:00');
     expect(deriveMembershipStatus({ endDate: '2026-10-14' }, lateEvening)).toBe('EXPIRING_SOON');
     expect(deriveMembershipStatus({ endDate: '2026-10-13' }, lateEvening)).toBe('EXPIRED');
   });
@@ -39,8 +39,8 @@ describe('membership dates', () => {
     expect(addDaysToKey('2026-03-01', -1)).toBe('2026-02-28');
   });
 
-  it('formats local date keys without UTC shifting', () => {
-    expect(toDateKey(new Date(2026, 0, 5, 0, 30))).toBe('2026-01-05');
-    expect(toDateKey(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31');
+  it('formats gym-local (WIB) date keys without UTC shifting', () => {
+    expect(toDateKey(new Date('2026-01-05T00:30:00+07:00'))).toBe('2026-01-05');
+    expect(toDateKey(new Date('2026-12-31T23:59:00+07:00'))).toBe('2026-12-31');
   });
 });

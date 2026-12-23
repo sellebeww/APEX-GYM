@@ -6,7 +6,7 @@ const ann = (over: Partial<Announcement>): Announcement => ({
   id: 'a', title: 't', content: 'c', type: 'INFO', targetRole: 'ALL', startDate: '2026-10-01', endDate: '2026-10-31',
   isPinned: false, isPublished: true, version: 1, ...over,
 });
-const day = new Date('2026-10-14T12:00:00');
+const day = new Date('2026-10-14T12:00:00+07:00');
 
 describe('announcement visibility', () => {
   it('requires publication and the date window', () => {
