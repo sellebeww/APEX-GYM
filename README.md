@@ -14,7 +14,7 @@
 <p><a href="https://sellebew-apex-gym.vercel.app"><b>Lihat demo langsung &rarr;</b></a></p>
 </div>
 
-> **Status:** siap diuji dan siap staging. **Belum terbukti siap untuk pelanggan nyata**: pembayaran Midtrans belum pernah diuji terhadap akun sandbox/produksi sungguhan, Safari/iOS belum diuji di perangkat, dan belum ada penetration test independen. Lihat [Batasan](#batasan-dan-yang-belum-terbukti).
+> **Status:** siap diuji dan siap staging. **Belum terbukti siap untuk pelanggan nyata**: pembayaran Midtrans **belum terbukti** karena belum pernah dijalankan terhadap akun sandbox atau produksi sungguhan (skripnya sudah tersedia, lihat [panduan sandbox](docs/MIDTRANS-SANDBOX.md)), Safari/iOS belum diuji di perangkat, dan belum ada penetration test independen. Lihat [Batasan](#batasan-dan-yang-belum-terbukti).
 
 ## Persyaratan
 
@@ -80,7 +80,7 @@ Nyata, divalidasi dan disimpan server (SQLite, transaksi, versi optimistik untuk
 Simulasi / belum terbukti:
 
 - **Simulator pembayaran** (`PAYMENT_PROVIDER=simulator`): hanya development. Tidak ada uang sungguhan.
-- **Midtrans**: kode dan tes memakai Midtrans palsu; belum pernah diuji dengan kredensial sandbox sungguhan.
+- **Midtrans**: **belum terbukti**. Tes otomatis memakai Midtrans palsu. Skrip `npm run test:midtrans` baru dijalankan terhadap tiruan, belum dengan kredensial sandbox sungguhan.
 - **Notifikasi WhatsApp/email tidak ada.** Reset password dilakukan admin (password sementara ditampilkan sekali, wajib diganti saat login).
 
 ## Konfigurasi production (wajib dilakukan pemilik)
@@ -122,12 +122,15 @@ Checklist deployment: typecheck/lint/test/E2E hijau â†’ env production terisi â†
 
 ## Batasan dan yang belum terbukti
 
+- **Pembayaran Midtrans belum terbukti** terhadap sandbox sungguhan, termasuk pengiriman webhook lewat internet.
+- **Database produksi baru tidak punya paket membership atau PT.** Paket hanya dibuat oleh data demo dan belum ada layar admin untuk mengelolanya, jadi perlu diisi langsung ke database.
+- Pesanan yang dibatalkan di aplikasi masih bisa dibayar di halaman Midtrans yang terbuka. Pembayaran seperti itu tidak mengaktifkan membership dan perlu ditangani manual.
 - Safari/iOS **belum diuji di perangkat**. Scanner memakai `BarcodeDetector` bila ada, jika tidak memakai `jsqr` (decode diuji unit, bukan dengan kamera nyata); kamera butuh HTTPS. Input manual/barcode reader selalu tersedia dan divalidasi server.
 - Tes E2E hanya di Chromium (desktop dan emulasi Pixel 7). Firefox/WebKit belum dijalankan.
 - Cakupan E2E UI: login/registrasi, hak akses, scanner admin, kelas, ekspor keuangan, manajemen member, dan rute portal terpilih (axe WCAG A/AA, overflow, console). Alur UI member (booking PT, meal planner, workout tracker, upload foto) diuji di tingkat API/server, belum lewat klik UI.
 - axe tidak membuktikan seluruh aksesibilitas; belum ada uji screen reader manual.
 - Font dimuat dari Google Fonts (diizinkan di CSP). Untuk privasi/ketersediaan, pertimbangkan self-host.
-- `npm audit` perlu dijalankan di jaringan yang bisa menjangkau registry npm.
+- `npm audit` terakhir (23 Desember 2026): 0 kerentanan. Hasil itu bisa berubah saat ada temuan baru. Ringkasan dan tinjauan keamanan: [docs/audit/HARDENING.md](docs/audit/HARDENING.md).
 
 ## Identitas visual
 
