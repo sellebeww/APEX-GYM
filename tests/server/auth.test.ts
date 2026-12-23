@@ -76,6 +76,32 @@ describe('login & sessions', () => {
     const kevin = await t.login('kevin@gym.test', temp);
     expect((await t.call('GET', '/api/state', { cookie: kevin })).json.me.mustChangePassword).toBe(true);
     await expect(t.login('kevin@gym.test', PASSWORD)).rejects.toThrow(/login kevin@gym.test failed: 401/);
+    // Enforced by the server, not only by the forced dialog in the UI
+    const blocked = await t.call('PATCH', '/api/member/profile', { cookie: kevin, body: { fitnessGoal: 'Lebih kuat' } });
+    expect(blocked.status).toBe(403);
+    expect(blocked.json.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+    const changed = await t.call('POST', '/api/auth/change-password', { cookie: kevin, body: { currentPassword: temp, newPassword: 'KevinBaru2026' } });
+    expect(changed.status).toBe(200);
+    expect((await t.call('PATCH', '/api/member/profile', { cookie: changed.cookie, body: { fitnessGoal: 'Lebih kuat' } })).status).toBe(200);
+  });
+});
+
+describe('login rate limit', () => {
+  const attempt = (env: TestEnv, i: number, headers: Record<string, string> = {}) =>
+    env.call('POST', '/api/auth/login', { body: { email: `spray-${i}@example.test`, password: 'wrong-password-1' }, headers });
+
+  it('stops one address from trying many accounts', async () => {
+    const statuses = await Promise.all(Array.from({ length: 31 }, (_, i) => attempt(t, i)));
+    expect(statuses.filter(r => r.status === 429)).toHaveLength(1);
+    expect((await t.call('POST', '/api/auth/login', { body: { email: 'reza@gym.test', password: PASSWORD } })).status).toBe(429);
+  });
+
+  it('cannot be dodged by sending a made-up X-Forwarded-For', async () => {
+    const proxied = setup({ env: { TRUST_PROXY: 'true' } });
+    // A proxy appends the address it saw (last entry); everything before it was written by the client
+    const statuses = await Promise.all(Array.from({ length: 31 }, (_, i) => attempt(proxied, i, { 'x-forwarded-for': `10.0.0.${i}, 203.0.113.7` })));
+    expect(statuses.filter(r => r.status === 429)).toHaveLength(1);
+    expect((await attempt(proxied, 99, { 'x-forwarded-for': '203.0.113.8' })).status).toBe(401);
   });
 });
 
@@ -115,6 +141,13 @@ describe('CSRF & request hygiene', () => {
   it('rejects requests from a foreign origin', async () => {
     const res = await t.call('POST', '/api/auth/login', { body: { email: 'reza@gym.test', password: PASSWORD }, headers: { origin: 'https://evil.example' } });
     expect(res.status).toBe(403);
+  });
+
+  it('never grants cross-origin access (no CORS)', async () => {
+    const headers = { origin: 'https://evil.example', 'access-control-request-method': 'POST', 'access-control-request-headers': 'x-apex-csrf' };
+    for (const res of [await t.call('OPTIONS', '/api/auth/login', { headers }), await t.call('GET', '/api/state', { headers })]) {
+      expect([...res.headers.keys()].filter(k => k.startsWith('access-control-'))).toEqual([]);
+    }
   });
 
   it('sends security headers including a strict CSP', async () => {

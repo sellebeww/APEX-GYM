@@ -96,7 +96,7 @@ Salin `.env.example`, isi di server (jangan commit). Di production server menola
 | `MIDTRANS_SERVER_KEY` | dari dashboard Midtrans (Settings → Access Keys); `MIDTRANS_IS_PRODUCTION=true` untuk produksi |
 | `MIDTRANS_SIGNATURE_SECRET_KEY` | Signature Secret Key dari halaman yang sama, untuk memverifikasi webhook. Sejak 28 Oktober 2026 nilainya terpisah dari server key; bila kosong dipakai server key (hanya benar untuk akun lama) |
 | `DATABASE_PATH`, `UPLOAD_DIR` | arahkan ke disk persisten |
-| `TRUST_PROXY=true` | hanya jika di belakang reverse proxy yang mengisi `X-Forwarded-For` |
+| `TRUST_PROXY=true` | hanya jika di belakang tepat satu reverse proxy yang mengisi atau menambahkan `X-Forwarded-For` (entri terakhir dipakai untuk rate limit) |
 
 Langkah:
 

@@ -54,7 +54,9 @@ export function createApp(deps: Deps) {
   app.use('*', async (c, next) => {
     c.set('deps', deps);
     let ip = 'unknown';
-    if (deps.config.trustProxy) ip = c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || ip;
+    // The last entry is the one our own proxy added; earlier ones come from the client and can be forged.
+    // shortcut: assumes exactly one proxy, count hops from the right if a CDN is put in front of it
+    if (deps.config.trustProxy) ip = c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() || ip;
     if (ip === 'unknown') {
       try {
         ip = getConnInfo(c).remote.address ?? 'unknown';
@@ -84,6 +86,15 @@ export function createApp(deps: Deps) {
 
   app.use('/api/*', async (c, next) => {
     c.set('actor', resolveSession(deps.db, getCookie(c, sessionCookieName(deps.config)), deps.now(), deps.config.sessionSecret));
+    await next();
+  });
+
+  // A temporary password (admin reset) only opens the change-password step, whatever client is used
+  app.use('/api/*', async (c, next) => {
+    const allowed = c.req.path === '/api/state' || /^\/api\/(auth|dev)\//.test(c.req.path);
+    if (c.get('actor')?.mustChangePassword && !allowed) {
+      throw new HttpError(403, 'Ganti password sementara Anda terlebih dahulu.', 'PASSWORD_CHANGE_REQUIRED');
+    }
     await next();
   });
 

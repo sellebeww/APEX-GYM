@@ -46,6 +46,35 @@ describe('role gates', () => {
   });
 });
 
+describe('every registered route', () => {
+  // Read from the router itself, so an endpoint added later without a role check fails here
+  const routesUnder = (prefix: string) => [
+    ...new Map(
+      t.app.routes
+        .filter(r => r.method !== 'ALL' && r.path.startsWith(`${prefix}/`) && !r.path.endsWith('*'))
+        .map(r => [`${r.method} ${r.path}`, { method: r.method, path: r.path.replace(/:\w+/g, 'x') }])
+    ).values(),
+  ];
+
+  it('refuses anonymous visitors and the wrong roles', async () => {
+    const areas = [
+      { prefix: '/api/admin', denied: { reza, hendra } },
+      { prefix: '/api/coach', denied: { reza, admin } },
+      { prefix: '/api/member', denied: { hendra, admin } },
+    ];
+    for (const { prefix, denied } of areas) {
+      const routes = routesUnder(prefix);
+      expect(routes.length, `${prefix} has routes`).toBeGreaterThan(5);
+      for (const { method, path } of routes) {
+        expect((await t.call(method, path, { body: method === 'GET' ? undefined : {} })).status, `anonymous ${method} ${path}`).toBe(401);
+        for (const [who, cookie] of Object.entries(denied)) {
+          expect((await t.call(method, path, { cookie, body: method === 'GET' ? undefined : {} })).status, `${who} ${method} ${path}`).toBe(403);
+        }
+      }
+    }
+  });
+});
+
 describe('snapshot isolation', () => {
   it('public visitors receive only aggregate, non-personal data', async () => {
     const s = (await t.call('GET', '/api/state')).json;
