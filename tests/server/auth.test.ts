@@ -87,21 +87,24 @@ describe('login & sessions', () => {
 });
 
 describe('login rate limit', () => {
-  const attempt = (env: TestEnv, i: number, headers: Record<string, string> = {}) =>
-    env.call('POST', '/api/auth/login', { body: { email: `spray-${i}@example.test`, password: 'wrong-password-1' }, headers });
+  /** Uses up the per-IP budget directly; 30 real attempts would hash 30 passwords. */
+  const exhaust = (env: TestEnv, ip: string) => {
+    for (let i = 0; i < 30; i++) env.deps.limiters.loginIp.consume(ip);
+  };
+  const attempt = (env: TestEnv, headers: Record<string, string> = {}) =>
+    env.call('POST', '/api/auth/login', { body: { email: 'reza@gym.test', password: PASSWORD }, headers });
 
-  it('stops one address from trying many accounts', async () => {
-    const statuses = await Promise.all(Array.from({ length: 31 }, (_, i) => attempt(t, i)));
-    expect(statuses.filter(r => r.status === 429)).toHaveLength(1);
-    expect((await t.call('POST', '/api/auth/login', { body: { email: 'reza@gym.test', password: PASSWORD } })).status).toBe(429);
+  it('blocks an address after too many attempts, even with the right password', async () => {
+    exhaust(t, 'local');
+    expect((await attempt(t)).status).toBe(429);
   });
 
   it('cannot be dodged by sending a made-up X-Forwarded-For', async () => {
     const proxied = setup({ env: { TRUST_PROXY: 'true' } });
+    exhaust(proxied, '203.0.113.7');
     // A proxy appends the address it saw (last entry); everything before it was written by the client
-    const statuses = await Promise.all(Array.from({ length: 31 }, (_, i) => attempt(proxied, i, { 'x-forwarded-for': `10.0.0.${i}, 203.0.113.7` })));
-    expect(statuses.filter(r => r.status === 429)).toHaveLength(1);
-    expect((await attempt(proxied, 99, { 'x-forwarded-for': '203.0.113.8' })).status).toBe(401);
+    expect((await attempt(proxied, { 'x-forwarded-for': '10.0.0.1, 203.0.113.7' })).status).toBe(429);
+    expect((await attempt(proxied, { 'x-forwarded-for': '203.0.113.7, 203.0.113.8' })).status).toBe(200);
   });
 });
 
