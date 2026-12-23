@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { migrate, openDatabase } from '../../server/db/index.ts';
-import { seedCatalog } from '../../server/db/seed.ts';
+import { seedCatalog, seedLibrary } from '../../server/db/seed.ts';
 import { setup } from './helpers.ts';
 
 it('demo accounts only use the reserved .test domain, never real addresses', () => {
@@ -16,6 +16,11 @@ it('fills an empty catalog without any demo accounts, and never touches an exist
   expect(seedCatalog(db)).toBe(true);
   expect(count('membership_plans')).toBeGreaterThan(0);
   expect(count('pt_packages')).toBeGreaterThan(0);
+  seedLibrary(db);
+  const library = [count('exercises'), count('food_items')];
+  expect(Math.min(...library)).toBeGreaterThan(0);
+  seedLibrary(db);
+  expect([count('exercises'), count('food_items')]).toEqual(library);
   expect(count('users')).toBe(0);
   db.prepare("UPDATE membership_plans SET price = 400000 WHERE id = 'plan-1m'").run();
   expect(seedCatalog(db)).toBe(false);

@@ -457,15 +457,15 @@ export const INITIAL_MEMBERSHIP_PLANS: MembershipPlan[] = [
     durationDays: 30,
     price: 380000,
     periodLabel: 'per bulan',
-    features: ['Akses tanpa batas 06:00 - 22:00 WIB', 'QR digital masuk gym mandiri', 'Gratis konsultasi body scan (InBody)', 'Diskon 10% paket Personal Trainer', 'Loker harian & shower panas'],
+    features: ['Akses tanpa batas 06:00 - 22:00 WIB', 'QR digital masuk gym mandiri', 'Booking kelas studio lewat aplikasi', 'Catatan latihan & progres tubuh', 'Loker harian & shower panas'],
   },
   {
     id: 'plan-3m',
     name: '3 Bulan Performance',
     durationDays: 90,
     price: 1050000,
-    periodLabel: '3 bulan (Rp 350rb/bln)',
-    features: ['Akses tanpa batas jam operasional', 'QR digital masuk cepat', '2x Sesi pengenalan alat dengan Coach', 'Akses gratis kelas fungsional mingguan', 'Priority locker & fasilitas sauna', 'Freeze membership s/d 14 hari'],
+    periodLabel: 'per 3 bulan',
+    features: ['Semua manfaat paket 1 bulan', 'Harga terkunci selama 3 bulan', 'Tanpa perpanjangan tiap bulan'],
     isPopular: true,
   },
   {
@@ -473,16 +473,16 @@ export const INITIAL_MEMBERSHIP_PLANS: MembershipPlan[] = [
     name: '6 Bulan Athlete',
     durationDays: 180,
     price: 1950000,
-    periodLabel: '6 bulan (Rp 325rb/bln)',
-    features: ['Akses tanpa batas gym & sauna', 'Akses semua program latihan eksklusif', 'Gratis 1 sesi Personal Training 1-on-1', 'Free shaker eksklusif APEX Gym', 'Freeze membership s/d 30 hari'],
+    periodLabel: 'per 6 bulan',
+    features: ['Semua manfaat paket 1 bulan', 'Harga terkunci selama 6 bulan', 'Tanpa perpanjangan tiap bulan'],
   },
   {
     id: 'plan-1y',
     name: '1 Tahun VIP All-Access',
     durationDays: 365,
     price: 3600000,
-    periodLabel: '1 tahun (Rp 300rb/bln)',
-    features: ['Akses 365 hari penuh tanpa syarat', '2x Sesi Personal Training gratis', 'Loker pribadi khusus tahunan', 'Diskon 20% suplemen & merchandise', 'Gratis bawa 1 teman setiap akhir pekan', 'Freeze membership s/d 60 hari'],
+    periodLabel: 'per tahun',
+    features: ['Semua manfaat paket 1 bulan', 'Harga terkunci selama 1 tahun', 'Tanpa perpanjangan tiap bulan'],
   },
 ];
 
@@ -510,7 +510,7 @@ export const INITIAL_PT_PACKAGES: PtPackage[] = [
     sessionCount: 12,
     price: 3000000,
     pricePerSession: 250000,
-    description: 'Pendampingan penuh intensif 6-8 minggu. Pemantauan progres mingguan, evaluasi video angkatan, dan garansi hasil.',
+    description: 'Pendampingan penuh intensif 6-8 minggu. Pemantauan progres mingguan dan penyesuaian program.',
   },
 ];
 

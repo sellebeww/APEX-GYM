@@ -32,6 +32,34 @@ export function seedCatalog(db: DB): boolean {
   });
 }
 
+/** Gives an empty database the exercise and food reference lists that coaches build programs and meal plans from. */
+export function seedLibrary(db: DB) {
+  tx(db, () => {
+    if (!db.prepare('SELECT 1 FROM exercises').get()) {
+      for (const e of S.INITIAL_EXERCISES) {
+        db.prepare(
+          'INSERT INTO exercises (id, name, category, primary_muscle, equipment, difficulty, instructions, form_tips, common_mistakes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        ).run(e.id, e.name, e.category, e.primaryMuscle, e.equipment, e.difficulty, j(e.instructions), e.formTips, e.commonMistakes);
+      }
+    }
+    if (!db.prepare('SELECT 1 FROM food_items').get()) {
+      for (const f of S.INITIAL_FOOD_DATABASE) {
+        db.prepare('INSERT INTO food_items (id, name, indonesian_name, serving_size, calories, protein, carbs, fat, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+          f.id,
+          f.name,
+          f.indonesianName,
+          f.servingSize,
+          f.calories,
+          f.protein,
+          f.carbs,
+          f.fat,
+          f.category
+        );
+      }
+    }
+  });
+}
+
 export function seedDatabase(db: DB, opts: { now: Date; password?: string }) {
   const shift = daysBetweenKeys(SEED_REFERENCE_DATE, toDateKey(opts.now));
   const day = (k: string | undefined | null) => (k ? addDaysToKey(k.slice(0, 10), shift) : null);
@@ -51,6 +79,7 @@ export function seedDatabase(db: DB, opts: { now: Date; password?: string }) {
     }
 
     seedCatalog(db);
+    seedLibrary(db);
 
     for (const c of Object.values(S.INITIAL_COACH_PROFILES)) {
       db.prepare(
@@ -87,29 +116,11 @@ export function seedDatabase(db: DB, opts: { now: Date; password?: string }) {
       iso
     );
 
-    for (const e of S.INITIAL_EXERCISES) {
-      db.prepare(
-        'INSERT INTO exercises (id, name, category, primary_muscle, equipment, difficulty, instructions, form_tips, common_mistakes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-      ).run(e.id, e.name, e.category, e.primaryMuscle, e.equipment, e.difficulty, j(e.instructions), e.formTips, e.commonMistakes);
-    }
     for (const p of S.INITIAL_PROGRAMS) {
       db.prepare(
         `INSERT INTO workout_programs (id, title, description, target, level, frequency_per_week, duration_weeks, assigned_to_member_id, created_by_coach_id, days, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(p.id, p.title, p.description, p.target, p.level, p.frequencyPerWeek, p.durationWeeks, p.assignedToMemberId ?? null, p.createdByCoachId ?? null, j(p.days), iso);
-    }
-    for (const f of S.INITIAL_FOOD_DATABASE) {
-      db.prepare('INSERT INTO food_items (id, name, indonesian_name, serving_size, calories, protein, carbs, fat, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
-        f.id,
-        f.name,
-        f.indonesianName,
-        f.servingSize,
-        f.calories,
-        f.protein,
-        f.carbs,
-        f.fat,
-        f.category
-      );
     }
     const mp = S.INITIAL_MEAL_PLAN;
     db.prepare(
