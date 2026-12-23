@@ -63,6 +63,7 @@ Bila tidak ada binary siap pakai untuk platform Anda, rebuild membutuhkan Python
 | `npm run test:e2e` | build lalu Playwright (Chromium; server + DB sementara di `test-results/`). Pertama kali: `npx playwright install chromium` |
 | `npm run build` | build produksi frontend ke `dist/` |
 | `npm run check` | typecheck + lint + test + build |
+| `npm run test:midtrans` | uji pembayaran terhadap **sandbox** Midtrans sungguhan (butuh kunci Anda, lihat [docs/MIDTRANS-SANDBOX.md](docs/MIDTRANS-SANDBOX.md)) |
 | `npm audit` | audit dependensi (butuh internet) |
 
 ## Fitur: nyata (server) vs simulasi
@@ -93,6 +94,7 @@ Salin `.env.example`, isi di server (jangan commit). Di production server menola
 | `QR_SIGNING_SECRET` | 32+ karakter acak (`openssl rand -hex 32`). Mengganti nilai ini membatalkan semua QR yang sedang aktif |
 | `PAYMENT_PROVIDER=midtrans` | `simulator` dilarang di production |
 | `MIDTRANS_SERVER_KEY` | dari dashboard Midtrans (Settings → Access Keys); `MIDTRANS_IS_PRODUCTION=true` untuk produksi |
+| `MIDTRANS_SIGNATURE_SECRET_KEY` | Signature Secret Key dari halaman yang sama, untuk memverifikasi webhook. Sejak 28 Oktober 2026 nilainya terpisah dari server key; bila kosong dipakai server key (hanya benar untuk akun lama) |
 | `DATABASE_PATH`, `UPLOAD_DIR` | arahkan ke disk persisten |
 | `TRUST_PROXY=true` | hanya jika di belakang reverse proxy yang mengisi `X-Forwarded-For` |
 
@@ -137,7 +139,7 @@ Hitam `#050505`, putih logo `#F5F5F5`, abu netral; warna lain hanya untuk status
 server/        Hono API: routes/, services/ (aturan bisnis), db/ (migrasi + seed), payments/, lib/
 shared/        aturan murni dipakai server dan frontend (uang, waktu, CSV, aturan bisnis)
 src/           frontend React (components/, context/AppContext.tsx, lib/)
-scripts/       create-admin.ts
+scripts/       create-admin.ts, midtrans-sandbox.ts
 tests/server/  tes integrasi API    tests/e2e/  tes Playwright
 ```
 
