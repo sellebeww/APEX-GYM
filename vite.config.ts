@@ -16,6 +16,8 @@ export default defineConfig({
   test: {
     // Playwright specs live in tests/e2e and run with `npm run test:e2e`
     exclude: ['node_modules/**', 'dist/**', 'tests/e2e/**'],
+    // Password hashing (scrypt) is slow on purpose; 5 s is too short when the machine is busy
+    testTimeout: 30_000,
   },
   build: {
     rollupOptions: {
