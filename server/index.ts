@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { migrate, openDatabase } from './db/index.ts';
-import { seedDatabase } from './db/seed.ts';
+import { seedCatalog, seedDatabase } from './db/seed.ts';
 import { createDeps } from './deps.ts';
 import { purgeUsedQrTokens } from './services/checkin.ts';
 import { expireStaleOrders } from './services/payments.ts';
@@ -22,6 +22,7 @@ if (userCount === 0 && config.demoMode && !config.isProduction) {
 } else if (userCount === 0) {
   console.warn('[db] database kosong. Buat akun admin pertama dengan `npm run admin:create`.');
 }
+if (seedCatalog(db)) console.warn('[db] paket membership dan PT standar dibuat. Periksa harganya sebelum berjualan (lihat README).');
 if (!process.env.QR_SIGNING_SECRET) console.warn('[config] QR_SIGNING_SECRET kosong: memakai secret sementara (QR lama tidak berlaku setelah restart).');
 if (config.paymentProvider === 'simulator') console.warn('[config] PAYMENT_PROVIDER=simulator: tidak ada uang sungguhan yang diproses.');
 

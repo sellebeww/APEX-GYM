@@ -14,6 +14,24 @@ export const DEFAULT_DEMO_PASSWORD = 'ApexDemo2026';
 
 const j = (v: unknown) => JSON.stringify(v ?? null);
 
+/** Gives an empty database the standard membership plans and PT packages. Existing catalogs are never changed. */
+export function seedCatalog(db: DB): boolean {
+  return tx(db, () => {
+    if (db.prepare('SELECT 1 FROM membership_plans UNION ALL SELECT 1 FROM pt_packages').get()) return false;
+    S.INITIAL_MEMBERSHIP_PLANS.forEach((p, i) =>
+      db
+        .prepare('INSERT INTO membership_plans (id, name, duration_days, price, period_label, features, is_popular, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(p.id, p.name, p.durationDays, p.price, p.periodLabel, j(p.features), p.isPopular ? 1 : 0, i)
+    );
+    S.INITIAL_PT_PACKAGES.forEach((p, i) =>
+      db
+        .prepare('INSERT INTO pt_packages (id, name, session_count, price, description, is_popular, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)')
+        .run(p.id, p.name, p.sessionCount, p.price, p.description, p.isPopular ? 1 : 0, i)
+    );
+    return true;
+  });
+}
+
 export function seedDatabase(db: DB, opts: { now: Date; password?: string }) {
   const shift = daysBetweenKeys(SEED_REFERENCE_DATE, toDateKey(opts.now));
   const day = (k: string | undefined | null) => (k ? addDaysToKey(k.slice(0, 10), shift) : null);
@@ -32,16 +50,7 @@ export function seedDatabase(db: DB, opts: { now: Date; password?: string }) {
       insUser.run(u.id, u.role, u.name, u.email, u.phone, u.phone.replace(/\D/g, ''), passwordHash, u.avatarUrl ?? null, ts(u.createdAt), iso);
     }
 
-    S.INITIAL_MEMBERSHIP_PLANS.forEach((p, i) =>
-      db
-        .prepare('INSERT INTO membership_plans (id, name, duration_days, price, period_label, features, is_popular, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(p.id, p.name, p.durationDays, p.price, p.periodLabel, j(p.features), p.isPopular ? 1 : 0, i)
-    );
-    S.INITIAL_PT_PACKAGES.forEach((p, i) =>
-      db
-        .prepare('INSERT INTO pt_packages (id, name, session_count, price, description, is_popular, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)')
-        .run(p.id, p.name, p.sessionCount, p.price, p.description, p.isPopular ? 1 : 0, i)
-    );
+    seedCatalog(db);
 
     for (const c of Object.values(S.INITIAL_COACH_PROFILES)) {
       db.prepare(
